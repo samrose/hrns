@@ -50,8 +50,14 @@ let
   };
 
   # Extension point: analysis tools, built with the selected compiler.
+  # The nixpkgs package takes its builder under a name that holds the Go
+  # version (for example `buildGo127Module`). The name is found here, so that
+  # a nixpkgs update does not break the override.
+  builderArg = lib.findFirst (n: builtins.match "buildGo[0-9]*Module" n != null) (throw "toolchain error (go): cannot find the Go builder argument of the nixpkgs go-arch-lint package.") (
+    builtins.attrNames (lib.functionArgs pkgs.go-arch-lint.override)
+  );
   archLint = pkgs.go-arch-lint.override {
-    buildGoModule = pkgs.buildGoModule.override { go = sel.package; };
+    ${builderArg} = pkgs.buildGoModule.override { go = sel.package; };
   };
   extras = lib.optional (tc.exists root ".go-arch-lint.yml") archLint;
 in

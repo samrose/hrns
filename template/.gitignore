@@ -1,0 +1,6 @@
+# Development environment (see README-devenv.md)
+.devstate/
+.env
+.direnv/
+result
+result-*

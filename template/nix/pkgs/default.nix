@@ -3,4 +3,6 @@
 {
   kandev = pkgs.callPackage ./kandev.nix { };
   structurizr = pkgs.callPackage ./structurizr.nix { };
+  structurizr-mcp = pkgs.callPackage ./structurizr-mcp.nix { };
+  ci-log-collector = pkgs.callPackage ./ci-log-collector.nix { };
 }

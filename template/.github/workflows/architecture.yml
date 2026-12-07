@@ -1,0 +1,40 @@
+# Example: check the architecture model on each pull request.
+#
+# The commands run through `nix develop --command`, so CI uses the same pinned
+# Structurizr and Java as the local shell.
+#
+# The flake supports aarch64-darwin only, so the job runs on an Apple Silicon
+# macOS runner. If you add "x86_64-linux" or "aarch64-linux" to `systems` in
+# flake.nix (and a release asset for it in nix/pkgs/kandev.nix), you can use a
+# Linux runner.
+name: architecture
+
+on:
+  pull_request:
+    paths:
+      - "docs/architecture/**"
+      - "flake.nix"
+      - "flake.lock"
+      - "nix/**"
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  structurizr:
+    name: Structurizr checks
+    runs-on: macos-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+
+      - name: Validate the workspace
+        run: nix develop --command structurizr validate -workspace docs/architecture/workspace.dsl
+
+      - name: Inspect the workspace
+        run: nix develop --command structurizr inspect -workspace docs/architecture/workspace.dsl -severity error

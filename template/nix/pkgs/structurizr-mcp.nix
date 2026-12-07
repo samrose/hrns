@@ -48,7 +48,7 @@ maven'.buildMavenPackage rec {
     hash = "sha256-OHa5QYhIneLnLQMYMwQOI2IhqCsDYIuJTLK7JSL2ADE=";
   };
 
-  mvnHash = "";
+  mvnHash = "sha256-tJQkwyeSfFcK2dBw/xm5Rrn2w7j6f7bsSv8lGH0zp1A=";
 
   # These parameters go to the dependency download and to the offline build.
   mvnParameters = lib.escapeShellArgs [
