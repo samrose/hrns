@@ -41,3 +41,7 @@ nix develop -c sh -c 'stack up && stack wait && python3 tests/replay.py'
 ```
 
 After a `nix flake update`, run `cp flake.lock template/flake.lock`. A check fails if the two files differ.
+
+## License
+
+Apache License 2.0. See [`LICENSE`](LICENSE). The license covers the files of this repository. The tools that the flake fetches (for example Kandev, Grafana, Structurizr) keep their own licenses.
