@@ -1,0 +1,446 @@
+{
+  "uid": "ci-failures",
+  "title": "CI failures",
+  "description": "Failed runs, the steps that fail most often, and a search in the log text.",
+  "tags": [
+    "ci"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "timezone": "browser",
+  "links": [
+    {
+      "title": "CI dashboards",
+      "type": "dashboards",
+      "tags": [
+        "ci"
+      ],
+      "asDropdown": false,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "repository",
+        "label": "Repository",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values({__name__=~\"traces_span_metrics_calls_total|cicd_pipeline_run_errors_total|vcs_change_count\"}, github_repository)",
+          "refId": "var"
+        },
+        "definition": "label_values({__name__=~\"traces_span_metrics_calls_total|cicd_pipeline_run_errors_total|vcs_change_count\"}, github_repository)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "workflow",
+        "label": "Workflow",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values(traces_span_metrics_calls_total{github_repository=~\"$repository\"}, github_workflow)",
+          "refId": "var"
+        },
+        "definition": "label_values(traces_span_metrics_calls_total{github_repository=~\"$repository\"}, github_workflow)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "branch",
+        "label": "Branch",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values(traces_span_metrics_calls_total{github_repository=~\"$repository\", github_workflow=~\"$workflow\"}, github_branch)",
+          "refId": "var"
+        },
+        "definition": "label_values(traces_span_metrics_calls_total{github_repository=~\"$repository\", github_workflow=~\"$workflow\"}, github_branch)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "search",
+        "label": "Search text",
+        "type": "textbox",
+        "query": "error|fail",
+        "current": {
+          "text": "error|fail",
+          "value": "error|fail"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "error|fail",
+            "value": "error|fail"
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Recent failed runs",
+      "type": "table",
+      "description": "One line for each failed, cancelled or timed-out run attempt whose logs were collected. Works without webhooks.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (github_repository, github_workflow, github_branch, github_run_id, github_run_attempt, github_conclusion, github_run_url, trace_id) (count_over_time({service_name=\"github-actions\", github_conclusion!=\"success\", github_repository=~\"$repository\", github_workflow=~\"$workflow\"} | github_branch=~\"$branch\" [$__range]))",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No failed runs with logs in this period. No log lines. Logs need GITHUB_TOKEN in .env, or run the replay test."
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Run"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open the run detail",
+                    "url": "/d/ci-run/ci-run-detail?${__url_time_range}&var-repository=${repository}&var-workflow=${workflow}&var-branch=${branch}&var-trace_id=${__data.fields[\"trace_id\"]}&var-tempo_trace="
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "GitHub"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open the run in GitHub",
+                    "url": "${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "github_repository": "Repository",
+              "github_workflow": "Workflow",
+              "github_branch": "Branch",
+              "github_run_id": "Run",
+              "github_run_attempt": "Attempt",
+              "github_conclusion": "Conclusion",
+              "github_run_url": "GitHub",
+              "trace_id": "Trace ID",
+              "Value #A": "Log lines"
+            },
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "github_run_id": 0,
+              "github_run_attempt": 1,
+              "github_repository": 2,
+              "github_workflow": 3,
+              "github_branch": 4,
+              "github_conclusion": 5,
+              "Value #A": 6,
+              "github_run_url": 7,
+              "trace_id": 8
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Run",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Most frequent failing steps (from logs)",
+      "type": "table",
+      "description": "The number of run attempts in which the step failed. Works without webhooks.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "topk(15, count by (github_workflow, github_job, github_step) (sum by (github_workflow, github_job, github_step, github_run_id, github_run_attempt) (count_over_time({service_name=\"github-actions\", github_conclusion!=\"success\", github_repository=~\"$repository\", github_workflow=~\"$workflow\"} | github_branch=~\"$branch\" | github_step_conclusion=\"failure\" [$__range]))))",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No failed steps in this period. No log lines. Logs need GITHUB_TOKEN in .env, or run the replay test."
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "github_workflow": "Workflow",
+              "github_job": "Job",
+              "github_step": "Step",
+              "Value #A": "Failed runs"
+            },
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "github_workflow": 0,
+              "github_job": 1,
+              "github_step": 2,
+              "Value #A": 3
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Failed runs",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Most frequent failing steps (from traces)",
+      "type": "table",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(15, clamp_min(sum by (github_workflow, github_job, span_name) (traces_span_metrics_calls_total{github_span_type=\"step\", status_code=\"STATUS_CODE_ERROR\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (github_workflow, github_job, span_name) (traces_span_metrics_calls_total{github_span_type=\"step\", status_code=\"STATUS_CODE_ERROR\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__range) or sum by (github_workflow, github_job, span_name) (traces_span_metrics_calls_total{github_span_type=\"step\", status_code=\"STATUS_CODE_ERROR\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0) > 0)",
+          "legendFormat": "__auto",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\")."
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "github_workflow": "Workflow",
+              "github_job": "Job",
+              "span_name": "Step",
+              "Value": "Failures"
+            },
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "github_workflow": 0,
+              "github_job": 1,
+              "span_name": 2,
+              "Value": 3
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Failures",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Log search",
+      "type": "logs",
+      "description": "Searches the collected log text. The search text is a regular expression without case. Open a line to see its run, step and trace.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"github-actions\", github_repository=~\"$repository\", github_workflow=~\"$workflow\"} | github_branch=~\"$branch\" |~ \"(?i)$search\"",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 2000
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No log line matches. No log lines. Logs need GITHUB_TOKEN in .env, or run the replay test."
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showLabels": false
+      }
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}

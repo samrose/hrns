@@ -1,0 +1,45 @@
+# Grafana Tempo 3.1, one process, local files.
+# Start flag -config.expand-env=true fills the ${NAME} values.
+stream_over_http_enabled: true
+
+server:
+  http_listen_address: 127.0.0.1
+  http_listen_port: ${STACK_PORT_TEMPO}
+  grpc_listen_address: 127.0.0.1
+  grpc_listen_port: ${STACK_PORT_TEMPO_GRPC}
+  log_level: warn
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 127.0.0.1:${STACK_PORT_TEMPO_OTLP}
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: ${STACK_STATE_DIR}/tempo/wal
+      ingestion_time_range_slack: 720h
+    local:
+      path: ${STACK_STATE_DIR}/tempo/blocks
+
+live_store:
+  wal:
+    path: ${STACK_STATE_DIR}/tempo/live-store/traces
+    # CI spans arrive after the run ends. With the default (2m), a search does
+    # not find a trace whose spans are older than 2 minutes at arrival.
+    ingestion_time_range_slack: 720h
+  shutdown_marker_dir: ${STACK_STATE_DIR}/tempo/live-store/shutdown-marker
+
+backend_scheduler:
+  local_work_path: ${STACK_STATE_DIR}/tempo/scheduler
+
+backend_worker:
+  compaction:
+    # Trace retention (nix/settings.nix, tracesRetention).
+    block_retention: ${STACK_TRACES_RETENTION}
+
+usage_report:
+  reporting_enabled: false

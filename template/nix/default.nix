@@ -39,4 +39,15 @@ in
   devShells = forAll (pkgs: {
     default = import ./shell.nix { inherit pkgs root; };
   });
+
+  checks = forAll (pkgs: import ./checks.nix { inherit pkgs root; });
+
+  # `nix build .#kandev`, `nix run .#stack -- up`, and so on.
+  packages = forAll (
+    pkgs:
+    let
+      shell = import ./shell.nix { inherit pkgs root; };
+    in
+    shell.pinned // { inherit (shell.services) stack; }
+  );
 }

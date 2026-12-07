@@ -1,0 +1,10 @@
+2026-12-01T10:00:08.1000000Z Current runner version: '2.330.0'
+2026-12-01T10:00:10.3000000Z ##[group]Run actions/checkout@v7
+2026-12-01T10:00:10.4000000Z ##[endgroup]
+2026-12-01T10:00:14.2000000Z ##[group]Run go build ./...
+2026-12-01T10:00:14.3000000Z ##[endgroup]
+2026-12-01T10:01:01.5000000Z Build completed
+2026-12-01T10:01:02.2000000Z ##[group]Run go test ./...
+2026-12-01T10:01:02.3000000Z ##[endgroup]
+2026-12-01T10:01:32.4000000Z ok  	example.com/shop/order	0.398s
+2026-12-01T10:01:34.1000000Z Cleaning up orphan processes

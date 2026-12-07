@@ -1,0 +1,14 @@
+# Grafana loads every dashboard file in observability/grafana/dashboards.
+apiVersion: 1
+
+providers:
+  - name: ci
+    orgId: 1
+    folder: CI
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: ${GRAFANA_DASHBOARDS_DIR}
+      foldersFromFilesStructure: false

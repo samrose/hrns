@@ -1,0 +1,185 @@
+# OpenTelemetry Collector (contrib distribution 0.166.0).
+#
+# One pipeline for each signal:
+#   traces:  GitHub webhooks -> identity attributes -> Tempo, and -> span metrics
+#   metrics: span metrics + OTLP + the log collector's own metrics -> Prometheus
+#   logs:    OTLP (from the CI log collector) -> Loki
+#
+# The file otelcol-scrape.yaml adds the version-control metric scrape. The
+# start script loads it only if GITHUB_TOKEN is set.
+#
+# Values of the form ${env:NAME} come from nix/settings.nix and .env.
+
+receivers:
+  # The GitHub receiver. Stability: alpha (metrics, traces). It has no logs.
+  github:
+    webhook:
+      endpoint: 127.0.0.1:${env:STACK_PORT_WEBHOOK}
+      path: /events
+      health_path: /health
+      # An empty secret means that the receiver does not check the signature.
+      secret: ${env:GITHUB_WEBHOOK_SECRET}
+      # One logical service for all CI traces.
+      service_name: github-actions
+      # Attaches the webhook JSON to the run span and the job span. The
+      # processor transform/identity reads it, then filter/payload removes it.
+      include_span_events: true
+    # The receiver refuses a configuration without a scraper. This scraper
+    # runs only if a metrics pipeline uses the receiver (otelcol-scrape.yaml).
+    scrapers:
+      scraper:
+        github_org: ${env:STACK_GITHUB_OWNER}
+
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:${env:STACK_PORT_OTLP_GRPC}
+      http:
+        endpoint: 127.0.0.1:${env:STACK_PORT_OTLP_HTTP}
+
+  # The CI log collector's own metrics (rate limits, expired logs, lines sent).
+  prometheus/ci_log_collector:
+    config:
+      scrape_configs:
+        - job_name: ci-log-collector
+          scrape_interval: 30s
+          static_configs:
+            - targets: ["127.0.0.1:${env:STACK_PORT_LOG_COLLECTOR}"]
+
+processors:
+  # Adds the same `github.*` identity attributes to every span.
+  #
+  # Why: the receiver uses `cicd.pipeline.name` for the workflow name on the
+  # run span, but for the job name on job and step spans. Job spans have no
+  # workflow name, no run ID and no repository owner. The webhook JSON has all
+  # of them, so the statements below read them from the JSON.
+  #
+  # One webhook event becomes one resource. For a job event, the job span, the
+  # queue span and the step spans share that resource, so a resource attribute
+  # set from the job span's JSON applies to all of them.
+  transform/identity:
+    error_mode: ignore
+    trace_statements:
+      - context: spanevent
+        statements:
+          - set(cache["p"], ParseJSON(attributes["event.payload"])) where name == "github.workflow_run.event" or name == "github.workflow_job.event"
+
+          - set(resource.attributes["github.repository"], cache["p"]["repository"]["full_name"]) where cache["p"] != nil
+
+          # workflow_run event
+          - set(resource.attributes["github.workflow"], cache["p"]["workflow_run"]["name"]) where name == "github.workflow_run.event"
+          - set(resource.attributes["github.run_id"], Int(cache["p"]["workflow_run"]["id"])) where name == "github.workflow_run.event"
+          - set(resource.attributes["github.run_attempt"], Int(cache["p"]["workflow_run"]["run_attempt"])) where name == "github.workflow_run.event"
+          - set(resource.attributes["github.branch"], cache["p"]["workflow_run"]["head_branch"]) where name == "github.workflow_run.event"
+          - set(resource.attributes["github.sha"], cache["p"]["workflow_run"]["head_sha"]) where name == "github.workflow_run.event"
+          - set(resource.attributes["github.event"], cache["p"]["workflow_run"]["event"]) where name == "github.workflow_run.event"
+          - set(resource.attributes["github.run_url"], cache["p"]["workflow_run"]["html_url"]) where name == "github.workflow_run.event"
+          - set(span.attributes["github.conclusion"], cache["p"]["workflow_run"]["conclusion"]) where name == "github.workflow_run.event"
+
+          # workflow_job event
+          - set(resource.attributes["github.workflow"], cache["p"]["workflow_job"]["workflow_name"]) where name == "github.workflow_job.event"
+          - set(resource.attributes["github.job"], cache["p"]["workflow_job"]["name"]) where name == "github.workflow_job.event"
+          - set(resource.attributes["github.job_id"], Int(cache["p"]["workflow_job"]["id"])) where name == "github.workflow_job.event"
+          - set(resource.attributes["github.run_id"], Int(cache["p"]["workflow_job"]["run_id"])) where name == "github.workflow_job.event"
+          - set(resource.attributes["github.run_attempt"], Int(cache["p"]["workflow_job"]["run_attempt"])) where name == "github.workflow_job.event"
+          - set(resource.attributes["github.branch"], cache["p"]["workflow_job"]["head_branch"]) where name == "github.workflow_job.event"
+          - set(resource.attributes["github.sha"], cache["p"]["workflow_job"]["head_sha"]) where name == "github.workflow_job.event"
+          - set(resource.attributes["github.job_url"], cache["p"]["workflow_job"]["html_url"]) where name == "github.workflow_job.event"
+          - set(span.attributes["github.conclusion"], cache["p"]["workflow_job"]["conclusion"]) where name == "github.workflow_job.event"
+
+      - context: span
+        statements:
+          # The level of the span: run, job, queue or step.
+          - set(attributes["github.span_type"], "run") where kind == SPAN_KIND_SERVER
+          - set(attributes["github.span_type"], "step") where attributes["cicd.pipeline.task.name"] != nil
+          - set(attributes["github.span_type"], "queue") where attributes["cicd.pipeline.run.queue.duration"] != nil
+          - set(attributes["github.span_type"], "job") where attributes["github.span_type"] == nil
+
+          # Step spans: the step name, and the conclusion from the span status.
+          # (The receiver writes "failure" for a skipped step, so the status
+          # code is the reliable source.)
+          - set(attributes["github.step"], attributes["cicd.pipeline.task.name"]) where attributes["github.span_type"] == "step"
+          - set(attributes["github.conclusion"], "success") where attributes["github.span_type"] == "step" and status.code == STATUS_CODE_OK
+          - set(attributes["github.conclusion"], "failure") where attributes["github.span_type"] == "step" and status.code == STATUS_CODE_ERROR
+          - set(attributes["github.conclusion"], "skipped") where attributes["github.span_type"] == "step" and status.code == STATUS_CODE_UNSET and attributes["cicd.pipeline.run.task.status"] == "failure"
+          - set(attributes["github.conclusion"], "cancelled") where attributes["github.span_type"] == "step" and status.code == STATUS_CODE_UNSET and attributes["cicd.pipeline.run.task.status"] == "cancellation"
+
+  # Removes the webhook JSON (5 to 50 kB for each event) before storage.
+  filter/payload:
+    error_mode: ignore
+    traces:
+      spanevent:
+        - name == "github.workflow_run.event" or name == "github.workflow_job.event"
+
+  batch:
+    timeout: 2s
+
+connectors:
+  # Derives call counts and duration histograms from the spans, so that trend
+  # panels do not need trace queries. In Prometheus the metrics are
+  # traces_span_metrics_calls_total and traces_span_metrics_duration_seconds.
+  span_metrics:
+    namespace: traces.span.metrics
+    metrics_flush_interval: 15s
+    # Counters never expire, so a workflow that runs one time each day keeps its series.
+    metrics_expiration: 0s
+    aggregation_temporality: AGGREGATION_TEMPORALITY_CUMULATIVE
+    # Without this line each run is a new resource (run ID, commit), every
+    # counter stays at 1, and all runs write the same Prometheus series.
+    resource_metrics_key_attributes: [service.name]
+    histogram:
+      unit: s
+      explicit:
+        # CI spans are long: seconds for a step, hours for a slow run.
+        buckets: [5s, 10s, 30s, 1m, 2m, 5m, 10m, 15m, 30m, 1h, 2h, 6h]
+    dimensions:
+      - name: github.repository
+      - name: github.workflow
+      - name: github.branch
+      - name: github.job
+      - name: github.span_type
+      - name: github.conclusion
+    exemplars:
+      enabled: true
+
+exporters:
+  otlp_grpc/tempo:
+    endpoint: 127.0.0.1:${env:STACK_PORT_TEMPO_OTLP}
+    tls:
+      insecure: true
+
+  # Loki's native OTLP endpoint.
+  otlp_http/loki:
+    endpoint: http://127.0.0.1:${env:STACK_PORT_LOKI}/otlp
+
+  # Prometheus's native OTLP endpoint (flag --web.enable-otlp-receiver).
+  otlp_http/prometheus:
+    endpoint: http://127.0.0.1:${env:STACK_PORT_PROMETHEUS}/api/v1/otlp
+
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:${env:STACK_PORT_COLLECTOR_HEALTH}
+
+service:
+  extensions: [health_check]
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: ${env:STACK_PORT_COLLECTOR_METRICS}
+  pipelines:
+    traces:
+      receivers: [github]
+      processors: [transform/identity, filter/payload, batch]
+      exporters: [otlp_grpc/tempo, span_metrics]
+    metrics:
+      receivers: [span_metrics, otlp, prometheus/ci_log_collector]
+      processors: [batch]
+      exporters: [otlp_http/prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp_http/loki]

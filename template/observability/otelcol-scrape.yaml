@@ -1,0 +1,37 @@
+# Added to otelcol.yaml only if GITHUB_TOKEN is set: the version-control
+# metric scrape of the GitHub receiver (pull requests, branches, repositories).
+
+extensions:
+  bearertokenauth/github:
+    token: ${env:GITHUB_TOKEN}
+
+receivers:
+  github:
+    initial_delay: 5s
+    collection_interval: ${env:STACK_GITHUB_SCRAPE_INTERVAL}
+    scrapers:
+      scraper:
+        github_org: ${env:STACK_GITHUB_OWNER}
+        # GitHub search syntax, for example "repo:owner/a repo:owner/b".
+        search_query: ${env:STACK_GITHUB_SEARCH_QUERY}
+        auth:
+          authenticator: bearertokenauth/github
+
+processors:
+  # Adds `github.repository` ("owner/name") to the scraped metrics, so that
+  # the dashboards use one repository variable for all signals.
+  transform/vcs:
+    error_mode: ignore
+    metric_statements:
+      - context: datapoint
+        statements:
+          - set(attributes["github.repository"], Concat([resource.attributes["vcs.owner.name"], attributes["vcs.repository.name"]], "/")) where attributes["vcs.repository.name"] != nil and resource.attributes["vcs.owner.name"] != nil
+
+service:
+  # A list in this file replaces the list of otelcol.yaml, so it is complete here.
+  extensions: [health_check, bearertokenauth/github]
+  pipelines:
+    metrics/vcs:
+      receivers: [github]
+      processors: [transform/vcs, batch]
+      exporters: [otlp_http/prometheus]

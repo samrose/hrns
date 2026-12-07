@@ -49,6 +49,17 @@ in
     )
   );
 
+  # The lock file that `nix flake init` copies must pin the same inputs as
+  # the lock file that these tests use.
+  checks.template-lock =
+    if builtins.readFile ../flake.lock != builtins.readFile ../template/flake.lock then
+      throw "template/flake.lock differs from flake.lock. Run: cp flake.lock template/flake.lock"
+    else
+      pkgs.runCommand "template-lock" { } "touch $out";
+
+  # The starter model of the template is valid (the root copy can differ).
+  checks.template-architecture = (import ../template/nix/checks.nix { inherit pkgs; root = ../template; }).architecture;
+
   checks.toolchain-detectors =
     if failed != [ ] then
       throw "toolchain detector tests failed:\n${lib.concatStringsSep "\n" failed}"

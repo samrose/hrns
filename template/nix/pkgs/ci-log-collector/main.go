@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -99,6 +100,19 @@ func main() {
 		}
 	}()
 	log.Printf("listening on %s (/metrics, /healthz, /webhook)", cfg.Listen)
+
+	// Prometheus marks a series as stale if no sample arrives for 5 minutes.
+	// So the errors counter of every repository is sent again each minute.
+	go func() {
+		for {
+			c.resendErrorCounters(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Minute):
+			}
+		}
+	}()
 
 	if enabled && cfg.PollInterval > 0 {
 		go func() {
@@ -380,6 +394,26 @@ func (c *collector) sendErrorCounter(ctx context.Context, repo string, st *repoS
 		Unit:        "{error}",
 		Sum:         &sum{DataPoints: points, AggregationTemporality: 2, IsMonotonic: true},
 	}})
+}
+
+// resendErrorCounters sends the errors counter of every state file. It reads
+// the files again each time, because a second process (a one-time run) can
+// write a state file of its own repository.
+func (c *collector) resendErrorCounters(ctx context.Context) {
+	files, _ := filepath.Glob(filepath.Join(c.cfg.StateDir, "*.json"))
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		st := &repoState{}
+		if json.Unmarshal(data, st) != nil || st.Repository == "" {
+			continue
+		}
+		if err := c.sendErrorCounter(ctx, st.Repository, st); err != nil && ctx.Err() == nil {
+			log.Printf("%s: cannot send the errors counter: %v", st.Repository, err)
+		}
+	}
 }
 
 // handleWebhook starts a collection for a `workflow_run` event with action `completed`.

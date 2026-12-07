@@ -1,0 +1,22 @@
+# Prometheus 3. It scrapes nothing. The Collector pushes all metrics to the
+# OTLP endpoint (/api/v1/otlp), so that one pipeline holds all signals.
+# The listen address and the retention are command-line flags (see nix/services).
+global:
+  evaluation_interval: 1m
+
+storage:
+  tsdb:
+    # Metrics from the Collector can arrive a little out of order.
+    out_of_order_time_window: 30m
+
+otlp:
+  # OTLP metric names become Prometheus names: dots become underscores, and
+  # the unit and "_total" are added. Example: cicd.pipeline.run.errors
+  # becomes cicd_pipeline_run_errors_total.
+  translation_strategy: UnderscoreEscapingWithSuffixes
+  # Resource attributes that become labels on every series.
+  promote_resource_attributes:
+    - service.name
+    - github.repository
+    - vcs.owner.name
+    - vcs.provider.name

@@ -1,0 +1,83 @@
+# Grafana data sources. Grafana reads this file at each start.
+#
+# ${NAME} is an environment variable (set by the `stack` command).
+# "$$" gives a literal "$" for Grafana's own ${__...} variables.
+apiVersion: 1
+
+prune: true
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus
+    access: proxy
+    url: http://127.0.0.1:${STACK_PORT_PROMETHEUS}
+    isDefault: true
+    editable: false
+    jsonData:
+      httpMethod: POST
+      timeInterval: 15s
+      # A metric sample with an exemplar links to its trace in Tempo.
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: tempo
+
+  - name: Loki
+    type: loki
+    uid: loki
+    access: proxy
+    url: http://127.0.0.1:${STACK_PORT_LOKI}
+    editable: false
+    jsonData:
+      maxLines: 5000
+      # Log line -> trace. The trace ID of a CI log line is in the structured
+      # metadata field `trace_id`. `matcherType: label` matches a field name.
+      derivedFields:
+        - name: Trace
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: tempo
+          url: "$${__value.raw}"
+          urlDisplayLabel: Open the trace of this run
+
+  - name: Tempo
+    type: tempo
+    uid: tempo
+    access: proxy
+    url: http://127.0.0.1:${STACK_PORT_TEMPO}
+    editable: false
+    jsonData:
+      # Span -> logs. Grafana builds this Loki query for the selected span:
+      #   - `service.name` (on every span) gives the stream selector;
+      #   - `github.job` (on job, queue and step spans) limits it to one job;
+      #   - the trace ID limits it to one run attempt.
+      # A run span has no `github.job`, so it shows the logs of all its jobs.
+      tracesToLogsV2:
+        datasourceUid: loki
+        # CI logs have the time of the run. Look one hour around the span.
+        spanStartTimeShift: "-1h"
+        spanEndTimeShift: "1h"
+        tags:
+          - key: service.name
+            value: service_name
+          - key: github.job
+            value: github_job
+        filterByTraceID: false
+        filterBySpanID: false
+        customQuery: true
+        query: '{$${__tags}} | trace_id="$${__trace.traceId}"'
+      tracesToMetrics:
+        datasourceUid: prometheus
+        spanStartTimeShift: "-1h"
+        spanEndTimeShift: "1h"
+        tags:
+          - key: github.workflow
+            value: github_workflow
+        queries:
+          - name: Duration of this workflow (95th percentile)
+            query: 'histogram_quantile(0.95, sum by (le) (rate(traces_span_metrics_duration_seconds_bucket{github_span_type="run", $$__tags}[$$__rate_interval])))'
+      nodeGraph:
+        enabled: true
+      streamingEnabled:
+        search: false
+        metrics: false

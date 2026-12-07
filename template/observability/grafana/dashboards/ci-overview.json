@@ -1,0 +1,1113 @@
+{
+  "uid": "ci-overview",
+  "title": "CI overview",
+  "description": "Runs, failures, durations and queue time of GitHub Actions workflows.",
+  "tags": [
+    "ci"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "timezone": "browser",
+  "links": [
+    {
+      "title": "CI dashboards",
+      "type": "dashboards",
+      "tags": [
+        "ci"
+      ],
+      "asDropdown": false,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "repository",
+        "label": "Repository",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values({__name__=~\"traces_span_metrics_calls_total|cicd_pipeline_run_errors_total|vcs_change_count\"}, github_repository)",
+          "refId": "var"
+        },
+        "definition": "label_values({__name__=~\"traces_span_metrics_calls_total|cicd_pipeline_run_errors_total|vcs_change_count\"}, github_repository)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "workflow",
+        "label": "Workflow",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values(traces_span_metrics_calls_total{github_repository=~\"$repository\"}, github_workflow)",
+          "refId": "var"
+        },
+        "definition": "label_values(traces_span_metrics_calls_total{github_repository=~\"$repository\"}, github_workflow)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "branch",
+        "label": "Branch",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values(traces_span_metrics_calls_total{github_repository=~\"$repository\", github_workflow=~\"$workflow\"}, github_branch)",
+          "refId": "var"
+        },
+        "definition": "label_values(traces_span_metrics_calls_total{github_repository=~\"$repository\", github_workflow=~\"$workflow\"}, github_branch)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Runs (from webhook traces)",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "title": "Runs",
+      "type": "stat",
+      "description": "Completed workflow runs in the selected period. Source: one span for each run.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "clamp_min(sum (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__range) or sum (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0)",
+          "legendFormat": "__auto",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\")."
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "title": "Failure rate",
+      "type": "stat",
+      "description": "Runs that did not succeed (failure, cancelled, timed out), divided by all runs.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "clamp_min(sum (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\", github_conclusion!~\"success|skipped|neutral\"}) - (sum (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\", github_conclusion!~\"success|skipped|neutral\"} offset $__range) or sum (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\", github_conclusion!~\"success|skipped|neutral\"}) * 0), 0) / (clamp_min(sum (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__range) or sum (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0) > 0)",
+          "legendFormat": "__auto",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.1
+              },
+              {
+                "color": "red",
+                "value": 0.3
+              }
+            ]
+          },
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\").",
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "title": "Run duration, median",
+      "type": "stat",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, clamp_min(sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__range) or sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0))",
+          "legendFormat": "__auto",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\").",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "title": "Run duration, 95th percentile",
+      "type": "stat",
+      "description": "95 of 100 runs were faster than this value.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, clamp_min(sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__range) or sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0))",
+          "legendFormat": "__auto",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\").",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "title": "Queue time, 95th percentile",
+      "type": "stat",
+      "description": "Time that a job waited for a runner (from job creation to job start).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, clamp_min(sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"queue\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"queue\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__range) or sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"queue\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0))",
+          "legendFormat": "__auto",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\").",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "title": "Pipeline errors (cicd.pipeline.run.errors)",
+      "type": "stat",
+      "description": "Failed, cancelled and timed-out run attempts that the CI log collector found by polling. This panel works without webhooks. It has no branch filter.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "clamp_min(sum (cicd_pipeline_run_errors_total{github_repository=~\"$repository\", cicd_pipeline_name=~\"$workflow\"}) - (sum (cicd_pipeline_run_errors_total{github_repository=~\"$repository\", cicd_pipeline_name=~\"$workflow\"} offset $__range) or sum (cicd_pipeline_run_errors_total{github_repository=~\"$repository\", cicd_pipeline_name=~\"$workflow\"}) * 0), 0)",
+          "legendFormat": "__auto",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 8,
+      "title": "Runs over time by conclusion",
+      "type": "timeseries",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "clamp_min(sum by (github_conclusion) (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (github_conclusion) (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__interval) or sum by (github_conclusion) (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0)",
+          "legendFormat": "{{github_conclusion}}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "lineWidth": 0
+          },
+          "min": 0,
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\")."
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "success"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failure"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cancelled"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "timed_out"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "skipped"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "gray"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "5m"
+    },
+    {
+      "id": 9,
+      "title": "Failure rate by workflow",
+      "type": "timeseries",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "clamp_min(sum by (github_workflow) (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\", github_conclusion!~\"success|skipped|neutral\"}) - (sum by (github_workflow) (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\", github_conclusion!~\"success|skipped|neutral\"} offset $__interval) or sum by (github_workflow) (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\", github_conclusion!~\"success|skipped|neutral\"}) * 0), 0) / (clamp_min(sum by (github_workflow) (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (github_workflow) (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__interval) or sum by (github_workflow) (traces_span_metrics_calls_total{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0) > 0)",
+          "legendFormat": "{{github_workflow}}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 5,
+            "showPoints": "auto",
+            "spanNulls": true
+          },
+          "min": 0,
+          "max": 1,
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\").",
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "30m"
+    },
+    {
+      "id": 10,
+      "title": "Workflow duration: median and 95th percentile",
+      "type": "timeseries",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, clamp_min(sum by (le, github_workflow) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (le, github_workflow) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__interval) or sum by (le, github_workflow) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0))",
+          "legendFormat": "{{github_workflow}} median",
+          "editorMode": "code",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, clamp_min(sum by (le, github_workflow) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (le, github_workflow) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__interval) or sum by (le, github_workflow) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"run\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0))",
+          "legendFormat": "{{github_workflow}} p95",
+          "editorMode": "code",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 5,
+            "showPoints": "auto",
+            "spanNulls": true
+          },
+          "min": 0,
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\").",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "30m"
+    },
+    {
+      "id": 11,
+      "title": "Queue time: median and 95th percentile",
+      "type": "timeseries",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, clamp_min(sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"queue\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"queue\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__interval) or sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"queue\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0))",
+          "legendFormat": "median",
+          "editorMode": "code",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, clamp_min(sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"queue\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"queue\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__interval) or sum by (le) (traces_span_metrics_duration_seconds_bucket{github_span_type=\"queue\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0))",
+          "legendFormat": "p95",
+          "editorMode": "code",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 5,
+            "showPoints": "auto",
+            "spanNulls": true
+          },
+          "min": 0,
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\").",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "30m"
+    },
+    {
+      "id": 12,
+      "title": "Slowest jobs (mean duration in the period)",
+      "type": "table",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(15, clamp_min(sum by (github_workflow, github_job) (traces_span_metrics_duration_seconds_sum{github_span_type=\"job\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (github_workflow, github_job) (traces_span_metrics_duration_seconds_sum{github_span_type=\"job\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__range) or sum by (github_workflow, github_job) (traces_span_metrics_duration_seconds_sum{github_span_type=\"job\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0) / (clamp_min(sum by (github_workflow, github_job) (traces_span_metrics_duration_seconds_count{github_span_type=\"job\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (github_workflow, github_job) (traces_span_metrics_duration_seconds_count{github_span_type=\"job\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__range) or sum by (github_workflow, github_job) (traces_span_metrics_duration_seconds_count{github_span_type=\"job\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0) > 0))",
+          "legendFormat": "__auto",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\")."
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mean duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "github_workflow": "Workflow",
+              "github_job": "Job",
+              "Value": "Mean duration"
+            },
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "github_workflow": 0,
+              "github_job": 1,
+              "Value": 2
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Mean duration",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Slowest steps (mean duration in the period)",
+      "type": "table",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(15, clamp_min(sum by (github_workflow, github_job, span_name) (traces_span_metrics_duration_seconds_sum{github_span_type=\"step\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (github_workflow, github_job, span_name) (traces_span_metrics_duration_seconds_sum{github_span_type=\"step\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__range) or sum by (github_workflow, github_job, span_name) (traces_span_metrics_duration_seconds_sum{github_span_type=\"step\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0) / (clamp_min(sum by (github_workflow, github_job, span_name) (traces_span_metrics_duration_seconds_count{github_span_type=\"step\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) - (sum by (github_workflow, github_job, span_name) (traces_span_metrics_duration_seconds_count{github_span_type=\"step\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"} offset $__range) or sum by (github_workflow, github_job, span_name) (traces_span_metrics_duration_seconds_count{github_span_type=\"step\", github_repository=~\"$repository\", github_workflow=~\"$workflow\", github_branch=~\"$branch\"}) * 0), 0) > 0))",
+          "legendFormat": "__auto",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\")."
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mean duration"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "github_workflow": "Workflow",
+              "github_job": "Job",
+              "span_name": "Step",
+              "Value": "Mean duration"
+            },
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "github_workflow": 0,
+              "github_job": 1,
+              "span_name": 2,
+              "Value": 3
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Mean duration",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "Pipeline errors (from polling, no webhook necessary)",
+      "type": "row",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 15,
+      "title": "cicd.pipeline.run.errors by workflow and error type",
+      "type": "timeseries",
+      "description": "The OpenTelemetry CI/CD convention counter. error.type is the GitHub conclusion: failure, cancelled, timed_out, startup_failure.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 16,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "clamp_min(sum by (cicd_pipeline_name, error_type) (cicd_pipeline_run_errors_total{github_repository=~\"$repository\", cicd_pipeline_name=~\"$workflow\"}) - (sum by (cicd_pipeline_name, error_type) (cicd_pipeline_run_errors_total{github_repository=~\"$repository\", cicd_pipeline_name=~\"$workflow\"} offset $__interval) or sum by (cicd_pipeline_name, error_type) (cicd_pipeline_run_errors_total{github_repository=~\"$repository\", cicd_pipeline_name=~\"$workflow\"}) * 0), 0)",
+          "legendFormat": "{{cicd_pipeline_name}}: {{error_type}}",
+          "editorMode": "code",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "lineWidth": 0
+          },
+          "min": 0,
+          "noValue": "No errors in this period (or no GITHUB_TOKEN in .env)."
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "5m"
+    },
+    {
+      "id": 16,
+      "title": "CI log collector",
+      "type": "stat",
+      "description": "The collector's own counters from its start: runs whose logs it sent, runs whose logs GitHub had deleted, and API rate limit events.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 31,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(cilogs_runs_collected_total)",
+          "legendFormat": "runs collected",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(cilogs_logs_expired_total)",
+          "legendFormat": "logs expired",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(cilogs_rate_limited_total)",
+          "legendFormat": "rate limited",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "min(cilogs_github_rate_limit_remaining)",
+          "legendFormat": "API requests left",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}

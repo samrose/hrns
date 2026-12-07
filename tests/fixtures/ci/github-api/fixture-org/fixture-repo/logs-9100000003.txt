@@ -1,0 +1,25 @@
+2026-12-01T10:05:10.1000000Z Current runner version: '2.330.0'
+2026-12-01T10:05:10.4000000Z ##[group]Runner Image
+2026-12-01T10:05:10.4000000Z Image: ubuntu-24.04
+2026-12-01T10:05:10.5000000Z ##[endgroup]
+2026-12-01T10:05:11.2000000Z Prepare workflow directory
+2026-12-01T10:05:12.2000000Z ##[group]Run actions/checkout@v7
+2026-12-01T10:05:12.3000000Z with:
+2026-12-01T10:05:12.3000000Z   repository: fixture-org/fixture-repo
+2026-12-01T10:05:12.4000000Z ##[endgroup]
+2026-12-01T10:05:13.6000000Z Fetching the repository
+2026-12-01T10:05:14.7000000Z HEAD is now at b2b2b2b Change the order total rounding
+2026-12-01T10:05:15.2000000Z ##[group]Run go test ./...
+2026-12-01T10:05:15.2000000Z go test ./...
+2026-12-01T10:05:15.3000000Z shell: /usr/bin/bash -e {0}
+2026-12-01T10:05:15.3000000Z ##[endgroup]
+2026-12-01T10:05:41.8000000Z ok  	example.com/shop/cart	1.204s
+2026-12-01T10:06:28.5000000Z --- FAIL: TestOrderTotalRounding (0.01s)
+2026-12-01T10:06:28.5000000Z     order_test.go:57: total for 3 items at 0.335: got 1.00, want 1.01
+2026-12-01T10:06:28.6000000Z FAIL
+2026-12-01T10:06:28.6000000Z FAIL	example.com/shop/order	0.412s
+2026-12-01T10:06:34.1000000Z ok  	example.com/shop/payment	3.870s
+2026-12-01T10:06:34.2000000Z FAIL
+2026-12-01T10:06:34.4000000Z ##[error]Process completed with exit code 1.
+2026-12-01T10:06:35.6000000Z Post job cleanup.
+2026-12-01T10:06:37.2000000Z Cleaning up orphan processes

@@ -1,0 +1,485 @@
+{
+  "uid": "ci-run",
+  "title": "CI run detail",
+  "description": "One run: span tree with step durations, and the log text of its failed steps.",
+  "tags": [
+    "ci"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "",
+  "timezone": "browser",
+  "links": [
+    {
+      "title": "CI dashboards",
+      "type": "dashboards",
+      "tags": [
+        "ci"
+      ],
+      "asDropdown": false,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "repository",
+        "label": "Repository",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values({__name__=~\"traces_span_metrics_calls_total|cicd_pipeline_run_errors_total|vcs_change_count\"}, github_repository)",
+          "refId": "var"
+        },
+        "definition": "label_values({__name__=~\"traces_span_metrics_calls_total|cicd_pipeline_run_errors_total|vcs_change_count\"}, github_repository)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "workflow",
+        "label": "Workflow",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values(traces_span_metrics_calls_total{github_repository=~\"$repository\"}, github_workflow)",
+          "refId": "var"
+        },
+        "definition": "label_values(traces_span_metrics_calls_total{github_repository=~\"$repository\"}, github_workflow)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "branch",
+        "label": "Branch",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values(traces_span_metrics_calls_total{github_repository=~\"$repository\", github_workflow=~\"$workflow\"}, github_branch)",
+          "refId": "var"
+        },
+        "definition": "label_values(traces_span_metrics_calls_total{github_repository=~\"$repository\", github_workflow=~\"$workflow\"}, github_branch)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": false,
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        }
+      },
+      {
+        "name": "trace_id",
+        "label": "Trace ID of the run",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "",
+            "value": ""
+          }
+        ]
+      },
+      {
+        "name": "tempo_trace",
+        "label": "Trace in Tempo",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "",
+            "value": ""
+          }
+        ],
+        "hide": 2
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "How to use",
+      "type": "text",
+      "description": "",
+      "datasource": null,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 2
+      },
+      "targets": [],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Select a run in one of the two tables. **Runs with logs** works in every mode. **Runs with traces** needs webhooks. The panels below then show that run: its spans with durations, and the log text of its failed steps."
+      }
+    },
+    {
+      "id": 2,
+      "title": "Runs with logs (select one)",
+      "type": "table",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 2,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (github_run_id, github_run_attempt, github_workflow, github_branch, github_conclusion, github_sha, github_run_url, trace_id) (count_over_time({service_name=\"github-actions\", github_repository=~\"$repository\", github_workflow=~\"$workflow\"} | github_branch=~\"$branch\" [$__range]))",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No log lines. Logs need GITHUB_TOKEN in .env, or run the replay test."
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Run"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Show this run",
+                    "url": "/d/ci-run/ci-run-detail?${__url_time_range}&var-repository=${repository}&var-workflow=${workflow}&var-branch=${branch}&var-trace_id=${__data.fields[\"trace_id\"]}&var-tempo_trace="
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "renameByName": {
+              "github_run_id": "Run",
+              "github_run_attempt": "Attempt",
+              "github_workflow": "Workflow",
+              "github_branch": "Branch",
+              "github_conclusion": "Conclusion",
+              "Value #A": "Lines",
+              "trace_id": "Trace ID"
+            },
+            "excludeByName": {
+              "Time": true,
+              "github_sha": true,
+              "github_run_url": true
+            },
+            "indexByName": {
+              "github_run_id": 0,
+              "github_run_attempt": 1,
+              "github_workflow": 2,
+              "github_branch": 3,
+              "github_conclusion": 4,
+              "Value #A": 5,
+              "trace_id": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Runs with traces (select one)",
+      "type": "table",
+      "description": "",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 2,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "tableType": "traces",
+          "limit": 50,
+          "query": "{resource.service.name=\"github-actions\" && span.github.span_type=\"run\" && resource.github.repository=~\"$repository\" && resource.github.workflow=~\"$workflow\" && resource.github.branch=~\"$branch\"}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\")."
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "traceID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Show this run",
+                    "url": "/d/ci-run/ci-run-detail?${__url_time_range}&var-repository=${repository}&var-workflow=${workflow}&var-branch=${branch}&var-trace_id=${__value.raw}&var-tempo_trace=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Span tree of the run (step durations)",
+      "type": "traces",
+      "description": "The run as a tree: workflow, jobs, queue time and steps. Select a run in \"Runs with traces\". Click a span, then \"Logs for this span\", to read its log lines.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "query": "$tempo_trace"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\")."
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 5,
+      "title": "Spans of the run",
+      "type": "table",
+      "description": "The same spans as a list. This panel shows \"no trace data\" for a run that has only logs.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "tableType": "spans",
+          "limit": 20,
+          "spss": 100,
+          "query": "{trace:id=\"$trace_id\"} | select(span.github.span_type, span.github.conclusion, resource.github.job)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No trace data. Traces come from GitHub webhooks (see README-devenv.md, \"With a public address\")."
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Log text of the failed steps",
+      "type": "logs",
+      "description": "Only the lines that a failed step wrote. A line in the same second as a step change can belong to the adjacent step.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"github-actions\", github_repository=~\"$repository\", github_workflow=~\"$workflow\"} | trace_id=\"$trace_id\" | github_step_conclusion=\"failure\"",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 5000
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No log lines. Logs need GITHUB_TOKEN in .env, or run the replay test."
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Ascending",
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showLabels": false
+      }
+    },
+    {
+      "id": 7,
+      "title": "All collected log lines of the run",
+      "type": "logs",
+      "description": "With the default setting, only the failed jobs of a run are collected.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"github-actions\", github_repository=~\"$repository\", github_workflow=~\"$workflow\"} | trace_id=\"$trace_id\"",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 5000
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No log lines. Logs need GITHUB_TOKEN in .env, or run the replay test."
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "sortOrder": "Ascending",
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false,
+        "showLabels": false
+      }
+    }
+  ],
+  "annotations": {
+    "list": []
+  }
+}
