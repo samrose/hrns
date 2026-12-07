@@ -15,7 +15,7 @@ end a few minutes before now. Loki and Grafana then show them in "Last 1 hour".
 
 Run it inside the devShell, with the services up:
 
-    stack up
+    hrns up
     python3 tests/replay.py            # failed runs only (the default setting)
     python3 tests/replay.py --all      # logs of all runs
     python3 tests/replay.py --new-ids  # replay as new runs (new run IDs)
@@ -50,8 +50,8 @@ FIXTURE_ID = re.compile(r"\b(9[01]000000\d\d)\b")
 
 
 def stack_env():
-    """The addresses of the services, from `stack env`."""
-    out = subprocess.run(["stack", "env"], check=True, capture_output=True, text=True).stdout
+    """The addresses of the services, from `hrns env`."""
+    out = subprocess.run(["hrns", "env"], check=True, capture_output=True, text=True).stdout
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
 
 
@@ -118,7 +118,7 @@ def main():
     args = parser.parse_args()
 
     env = stack_env()
-    secret = os.environ.get("GITHUB_WEBHOOK_SECRET") or read_dotenv(env["STACK_ROOT"]).get("GITHUB_WEBHOOK_SECRET", "")
+    secret = os.environ.get("GITHUB_WEBHOOK_SECRET") or read_dotenv(env["HRNS_ROOT"]).get("GITHUB_WEBHOOK_SECRET", "")
     shift = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=3) - (BASE + timedelta(seconds=LAST_EVENT))
     id_offset = (int(time.time()) % 900000 + 1) * 100 if args.new_ids else 0
 
@@ -130,10 +130,10 @@ def main():
         for path in sorted((FIXTURES / "webhooks").glob("*.json")):
             event = path.name.split(".")[1]
             body = transform(path.read_text(), shift, id_offset).encode()
-            status = post_webhook(env["STACK_WEBHOOK_URL"], event, body, secret)
+            status = post_webhook(env["HRNS_WEBHOOK_URL"], event, body, secret)
             print(f"webhook {path.name}: HTTP {status}")
             if status >= 300:
-                sys.exit(f"the webhook endpoint {env['STACK_WEBHOOK_URL']} refused the payload")
+                sys.exit(f"the webhook endpoint {env['HRNS_WEBHOOK_URL']} refused the payload")
 
     # 2. A local GitHub API with the moved fixtures.
     with tempfile.TemporaryDirectory(prefix="replay-") as tmp:
@@ -161,8 +161,8 @@ def main():
                 GITHUB_TOKEN="fixture-token",
                 CILOGS_API_URL=f"http://127.0.0.1:{port}",
                 CILOGS_REPOSITORIES=REPOSITORY,
-                CILOGS_OTLP_ENDPOINT=env["STACK_OTLP_HTTP_URL"],
-                CILOGS_STATE_DIR=env["STACK_STATE_DIR"] + "/ci-log-collector",
+                CILOGS_OTLP_ENDPOINT=env["HRNS_OTLP_HTTP_URL"],
+                CILOGS_STATE_DIR=env["HRNS_STATE_DIR"] + "/ci-log-collector",
                 CILOGS_CONCLUSIONS="all" if args.all else "failed",
                 CILOGS_LOOKBACK="24h",
             )
@@ -178,13 +178,13 @@ def main():
         "success_run": {"run_id": run_ok, "trace_id": trace_id(run_ok)},
         "failed_run": {"run_id": run_bad, "trace_id": trace_id(run_bad)},
     }
-    out = pathlib.Path(env["STACK_STATE_DIR"]) / "replay-last.json"
+    out = pathlib.Path(env["HRNS_STATE_DIR"]) / "replay-last.json"
     out.write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
     print(f"(also written to {out})")
 
 
 if __name__ == "__main__":
-    if shutil.which("stack") is None:
-        sys.exit("run this inside the devShell (`nix develop`), where the `stack` command is on PATH")
+    if shutil.which("hrns") is None:
+        sys.exit("run this inside the devShell (`nix develop`), where the `hrns` command is on PATH")
     main()

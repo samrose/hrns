@@ -104,7 +104,7 @@ Each entry gives the decision, the reason, and the alternative that was not sele
   state directory.
 - **Result:** A manual diagram layout is stored in `workspace.json` in the state directory, so it
   is not committed. The starter uses `autolayout` in every view. A new file in
-  `docs/architecture/` is linked at the next `stack up`.
+  `docs/architecture/` is linked at the next `hrns up`.
 - **Alternative:** Point Structurizr at `docs/architecture/` and git-ignore its files there.
 
 ### D11. `structurizr inspect` runs with `-severity error`

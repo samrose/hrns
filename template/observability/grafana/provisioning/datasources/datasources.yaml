@@ -1,6 +1,6 @@
 # Grafana data sources. Grafana reads this file at each start.
 #
-# ${NAME} is an environment variable (set by the `stack` command).
+# ${NAME} is an environment variable (set by the `hrns` command).
 # "$$" gives a literal "$" for Grafana's own ${__...} variables.
 apiVersion: 1
 
@@ -11,7 +11,7 @@ datasources:
     type: prometheus
     uid: prometheus
     access: proxy
-    url: http://127.0.0.1:${STACK_PORT_PROMETHEUS}
+    url: http://127.0.0.1:${HRNS_PORT_PROMETHEUS}
     isDefault: true
     editable: false
     jsonData:
@@ -26,7 +26,7 @@ datasources:
     type: loki
     uid: loki
     access: proxy
-    url: http://127.0.0.1:${STACK_PORT_LOKI}
+    url: http://127.0.0.1:${HRNS_PORT_LOKI}
     editable: false
     jsonData:
       maxLines: 5000
@@ -44,7 +44,7 @@ datasources:
     type: tempo
     uid: tempo
     access: proxy
-    url: http://127.0.0.1:${STACK_PORT_TEMPO}
+    url: http://127.0.0.1:${HRNS_PORT_TEMPO}
     editable: false
     jsonData:
       # Span -> logs. Grafana builds this Loki query for the selected span:

@@ -14,7 +14,7 @@ receivers:
   # The GitHub receiver. Stability: alpha (metrics, traces). It has no logs.
   github:
     webhook:
-      endpoint: 127.0.0.1:${env:STACK_PORT_WEBHOOK}
+      endpoint: 127.0.0.1:${env:HRNS_PORT_WEBHOOK}
       path: /events
       health_path: /health
       # An empty secret means that the receiver does not check the signature.
@@ -28,14 +28,14 @@ receivers:
     # runs only if a metrics pipeline uses the receiver (otelcol-scrape.yaml).
     scrapers:
       scraper:
-        github_org: ${env:STACK_GITHUB_OWNER}
+        github_org: ${env:HRNS_GITHUB_OWNER}
 
   otlp:
     protocols:
       grpc:
-        endpoint: 127.0.0.1:${env:STACK_PORT_OTLP_GRPC}
+        endpoint: 127.0.0.1:${env:HRNS_PORT_OTLP_GRPC}
       http:
-        endpoint: 127.0.0.1:${env:STACK_PORT_OTLP_HTTP}
+        endpoint: 127.0.0.1:${env:HRNS_PORT_OTLP_HTTP}
 
   # The CI log collector's own metrics (rate limits, expired logs, lines sent).
   prometheus/ci_log_collector:
@@ -44,7 +44,7 @@ receivers:
         - job_name: ci-log-collector
           scrape_interval: 30s
           static_configs:
-            - targets: ["127.0.0.1:${env:STACK_PORT_LOG_COLLECTOR}"]
+            - targets: ["127.0.0.1:${env:HRNS_PORT_LOG_COLLECTOR}"]
 
 processors:
   # Adds the same `github.*` identity attributes to every span.
@@ -144,21 +144,21 @@ connectors:
 
 exporters:
   otlp_grpc/tempo:
-    endpoint: 127.0.0.1:${env:STACK_PORT_TEMPO_OTLP}
+    endpoint: 127.0.0.1:${env:HRNS_PORT_TEMPO_OTLP}
     tls:
       insecure: true
 
   # Loki's native OTLP endpoint.
   otlp_http/loki:
-    endpoint: http://127.0.0.1:${env:STACK_PORT_LOKI}/otlp
+    endpoint: http://127.0.0.1:${env:HRNS_PORT_LOKI}/otlp
 
   # Prometheus's native OTLP endpoint (flag --web.enable-otlp-receiver).
   otlp_http/prometheus:
-    endpoint: http://127.0.0.1:${env:STACK_PORT_PROMETHEUS}/api/v1/otlp
+    endpoint: http://127.0.0.1:${env:HRNS_PORT_PROMETHEUS}/api/v1/otlp
 
 extensions:
   health_check:
-    endpoint: 127.0.0.1:${env:STACK_PORT_COLLECTOR_HEALTH}
+    endpoint: 127.0.0.1:${env:HRNS_PORT_COLLECTOR_HEALTH}
 
 service:
   extensions: [health_check]
@@ -169,7 +169,7 @@ service:
             exporter:
               prometheus:
                 host: 127.0.0.1
-                port: ${env:STACK_PORT_COLLECTOR_METRICS}
+                port: ${env:HRNS_PORT_COLLECTOR_METRICS}
   pipelines:
     traces:
       receivers: [github]

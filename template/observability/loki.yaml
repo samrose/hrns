@@ -4,18 +4,18 @@ auth_enabled: false
 
 server:
   http_listen_address: 127.0.0.1
-  http_listen_port: ${STACK_PORT_LOKI}
+  http_listen_port: ${HRNS_PORT_LOKI}
   grpc_listen_address: 127.0.0.1
-  grpc_listen_port: ${STACK_PORT_LOKI_GRPC}
+  grpc_listen_port: ${HRNS_PORT_LOKI_GRPC}
   log_level: warn
 
 common:
   instance_addr: 127.0.0.1
-  path_prefix: ${STACK_STATE_DIR}/loki
+  path_prefix: ${HRNS_STATE_DIR}/loki
   storage:
     filesystem:
-      chunks_directory: ${STACK_STATE_DIR}/loki/chunks
-      rules_directory: ${STACK_STATE_DIR}/loki/rules
+      chunks_directory: ${HRNS_STATE_DIR}/loki/chunks
+      rules_directory: ${HRNS_STATE_DIR}/loki/rules
   replication_factor: 1
   ring:
     kvstore:
@@ -35,11 +35,11 @@ limits_config:
   # Structured metadata holds the run ID, attempt, commit and trace ID.
   allow_structured_metadata: true
   # Log retention (nix/settings.nix, logs.retention). The compactor deletes older lines.
-  retention_period: ${STACK_LOGS_RETENTION}
+  retention_period: ${HRNS_LOGS_RETENTION}
   # CI logs arrive after the run, so a line can be hours or days old.
   reject_old_samples: true
-  reject_old_samples_max_age: ${STACK_LOGS_RETENTION}
-  max_query_lookback: ${STACK_LOGS_RETENTION}
+  reject_old_samples_max_age: ${HRNS_LOGS_RETENTION}
+  max_query_lookback: ${HRNS_LOGS_RETENTION}
   volume_enabled: true
   shard_streams:
     # Lets an old line into a stream that already has newer lines.
@@ -66,13 +66,13 @@ ingester:
   # by a query until its chunk is written to disk.
   query_store_max_look_back_period: -1
   wal:
-    dir: ${STACK_STATE_DIR}/loki/wal
+    dir: ${HRNS_STATE_DIR}/loki/wal
     # Loki refuses all writes if the disk is more than 90 % full. A developer
     # machine is often that full. 0 turns the check off.
     disk_full_threshold: 0
 
 compactor:
-  working_directory: ${STACK_STATE_DIR}/loki/compactor
+  working_directory: ${HRNS_STATE_DIR}/loki/compactor
   retention_enabled: true
   delete_request_store: filesystem
   compaction_interval: 10m

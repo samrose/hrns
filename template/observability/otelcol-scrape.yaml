@@ -8,12 +8,12 @@ extensions:
 receivers:
   github:
     initial_delay: 5s
-    collection_interval: ${env:STACK_GITHUB_SCRAPE_INTERVAL}
+    collection_interval: ${env:HRNS_GITHUB_SCRAPE_INTERVAL}
     scrapers:
       scraper:
-        github_org: ${env:STACK_GITHUB_OWNER}
+        github_org: ${env:HRNS_GITHUB_OWNER}
         # GitHub search syntax, for example "repo:owner/a repo:owner/b".
-        search_query: ${env:STACK_GITHUB_SEARCH_QUERY}
+        search_query: ${env:HRNS_GITHUB_SEARCH_QUERY}
         auth:
           authenticator: bearertokenauth/github
 

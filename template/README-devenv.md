@@ -17,12 +17,12 @@ dependencies. Your normal tools (`go mod`, `mix deps.get`, `cargo`, `npm`, `uv`)
 git add -A                 # Nix reads only git-tracked files (see below)
 nix develop                # or: direnv allow
 cp .env.example .env       # then fill in the values (optional)
-stack up                   # start all services
-stack wait                 # wait until each service is ready
-stack urls                 # show the addresses
+hrns up                   # start all services
+hrns wait                 # wait until each service is ready
+hrns urls                 # show the addresses
 ```
 
-Daily start: `nix develop`, then `stack up`. Daily stop: `stack down`.
+Daily start: `nix develop`, then `hrns up`. Daily stop: `hrns down`.
 
 ## IMPORTANT: Nix reads only git-tracked files
 
@@ -62,7 +62,7 @@ For a tool that needs only a `.tool-versions` line, add one entry to the
 
 ## Services
 
-`stack up` starts nine services with process-compose (a process supervisor).
+`hrns up` starts nine services with process-compose (a process supervisor).
 All state is in `.devstate/` (git-ignored). Every service listens on
 `127.0.0.1` only. Ports are in `nix/settings.nix`.
 
@@ -74,7 +74,7 @@ All state is in `.devstate/` (git-ignored). Every service listens on
 | Grafana | http://127.0.0.1:3000 (folder "CI", no login) |
 | Prometheus / Loki / Tempo | :9090 / :3100 / :3200 |
 
-Commands: `stack up | down | status | wait | logs <service> | restart <service> | urls | env`.
+Commands: `hrns up | down | status | wait | logs <service> | restart <service> | urls | env`.
 
 ## CI observability: two operating modes
 
@@ -120,7 +120,7 @@ Keep the services on `localhost`, and do not share `.devstate/`.
 ### Data volume and retention
 
 All values are in `nix/settings.nix`. After a change, enter the shell again
-and run `stack down` and `stack up`.
+and run `hrns down` and `hrns up`.
 
 - `logs.conclusions`: `"failed"` (default) or `"all"`.
 - `logs.retention`: default `168h`. `logs.maxRunBytes`: default 20 MB for each run.

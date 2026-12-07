@@ -6,7 +6,7 @@
 //
 // Check a change:   structurizr validate -workspace docs/architecture/workspace.dsl
 //                   structurizr inspect  -workspace docs/architecture/workspace.dsl -severity error
-// See the diagrams: `stack up`, then open the Structurizr address that `stack urls` shows.
+// See the diagrams: `hrns up`, then open the Structurizr address that `hrns urls` shows.
 
 // REPLACE: the name and the description of the system.
 workspace "Example System" "C4 model of the Example System." {

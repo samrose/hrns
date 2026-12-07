@@ -1,5 +1,5 @@
 # The one place for ports, the state directory, and data volume settings.
-# Change a value here, then enter the shell again and run `stack down` and `stack up`.
+# Change a value here, then enter the shell again and run `hrns down` and `hrns up`.
 {
   # All service state goes below this directory in the project. It is git-ignored.
   stateDir = ".devstate";

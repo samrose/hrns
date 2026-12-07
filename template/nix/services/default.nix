@@ -1,4 +1,4 @@
-# The services: one process-compose definition and the `stack` command.
+# The services: one process-compose definition and the `hrns` command.
 #
 # Every port and every volume setting comes from ../settings.nix.
 # Every service listens on 127.0.0.1 only.
@@ -17,12 +17,12 @@ let
 
   # Environment for every service and for the configuration files in observability/.
   staticEnv =
-    lib.mapAttrs' (name: port: lib.nameValuePair "STACK_PORT_${upperSnake name}" (toString port)) p
+    lib.mapAttrs' (name: port: lib.nameValuePair "HRNS_PORT_${upperSnake name}" (toString port)) p
     // {
-      STACK_LOGS_RETENTION = settings.logs.retention;
-      STACK_TRACES_RETENTION = settings.tracesRetention;
-      STACK_METRICS_RETENTION = settings.metricsRetention;
-      STACK_GITHUB_SCRAPE_INTERVAL = settings.github.scrapeInterval;
+      HRNS_LOGS_RETENTION = settings.logs.retention;
+      HRNS_TRACES_RETENTION = settings.tracesRetention;
+      HRNS_METRICS_RETENTION = settings.metricsRetention;
+      HRNS_GITHUB_SCRAPE_INTERVAL = settings.github.scrapeInterval;
       CILOGS_CONCLUSIONS = settings.logs.conclusions;
       CILOGS_MAX_RUN_BYTES = toString settings.logs.maxRunBytes;
       CILOGS_POLL_INTERVAL = settings.logs.pollInterval;
@@ -32,10 +32,10 @@ let
     };
 
   # The committed configuration files, as a store path. For work on a
-  # dashboard, STACK_OBSERVABILITY_DIR can point at the working copy.
+  # dashboard, HRNS_OBSERVABILITY_DIR can point at the working copy.
   observability = ../../observability;
 
-  script = name: text: "${pkgs.writeShellScript "stack-${name}" text}";
+  script = name: text: "${pkgs.writeShellScript "hrns-${name}" text}";
 
   http = port: path: {
     http_get = {
@@ -58,7 +58,7 @@ let
     }:
     {
       inherit command description;
-      working_dir = "\${STACK_ROOT}";
+      working_dir = "\${HRNS_ROOT}";
       readiness_probe = ready;
       depends_on = lib.genAttrs after (_: {
         condition = "process_healthy";
@@ -78,10 +78,10 @@ let
       ready = http p.prometheus "/-/ready";
       command = script "prometheus" ''
         exec ${lib.getExe' pkgs.prometheus "prometheus"} \
-          --config.file="$STACK_OBSERVABILITY_DIR/prometheus.yaml" \
-          --storage.tsdb.path="$STACK_STATE_DIR/prometheus" \
-          --storage.tsdb.retention.time="$STACK_METRICS_RETENTION" \
-          --web.listen-address="127.0.0.1:$STACK_PORT_PROMETHEUS" \
+          --config.file="$HRNS_OBSERVABILITY_DIR/prometheus.yaml" \
+          --storage.tsdb.path="$HRNS_STATE_DIR/prometheus" \
+          --storage.tsdb.retention.time="$HRNS_METRICS_RETENTION" \
+          --web.listen-address="127.0.0.1:$HRNS_PORT_PROMETHEUS" \
           --web.enable-otlp-receiver \
           --log.level=warn
       '';
@@ -92,7 +92,7 @@ let
       ready = http p.tempo "/ready";
       command = script "tempo" ''
         exec ${lib.getExe' pkgs.tempo "tempo"} \
-          -config.file="$STACK_OBSERVABILITY_DIR/tempo.yaml" \
+          -config.file="$HRNS_OBSERVABILITY_DIR/tempo.yaml" \
           -config.expand-env=true
       '';
     };
@@ -102,7 +102,7 @@ let
       ready = http p.loki "/ready";
       command = script "loki" ''
         exec ${lib.getExe' pkgs.grafana-loki "loki"} \
-          -config.file="$STACK_OBSERVABILITY_DIR/loki.yaml" \
+          -config.file="$HRNS_OBSERVABILITY_DIR/loki.yaml" \
           -config.expand-env=true \
           -target=all
       '';
@@ -119,9 +119,9 @@ let
       ready = http p.collectorHealth "/";
       command = script "otelcol" ''
         export GITHUB_WEBHOOK_SECRET="''${GITHUB_WEBHOOK_SECRET:-}"
-        configs=(--config="$STACK_OBSERVABILITY_DIR/otelcol.yaml")
-        if [ -n "''${GITHUB_TOKEN:-}" ] && [ "$STACK_GITHUB_OWNER" != "none" ]; then
-          configs+=(--config="$STACK_OBSERVABILITY_DIR/otelcol-scrape.yaml")
+        configs=(--config="$HRNS_OBSERVABILITY_DIR/otelcol.yaml")
+        if [ -n "''${GITHUB_TOKEN:-}" ] && [ "$HRNS_GITHUB_OWNER" != "none" ]; then
+          configs+=(--config="$HRNS_OBSERVABILITY_DIR/otelcol-scrape.yaml")
         else
           echo "GITHUB_TOKEN is not set (or no repository is known): the version-control metric scrape is off."
         fi
@@ -135,7 +135,7 @@ let
       after = [ "otelcol" ];
       ready = http p.logCollector "/healthz";
       command = script "ci-log-collector" ''
-        export CILOGS_STATE_DIR="$STACK_STATE_DIR/ci-log-collector"
+        export CILOGS_STATE_DIR="$HRNS_STATE_DIR/ci-log-collector"
         exec ${lib.getExe pinned.ci-log-collector}
       '';
     };
@@ -146,14 +146,14 @@ let
       after = [ "ci-log-collector" ];
       ready = http p.grafana "/api/health";
       command = script "grafana" ''
-        mkdir -p "$STACK_STATE_DIR/grafana/data" "$STACK_STATE_DIR/grafana/log"
-        export GF_PATHS_DATA="$STACK_STATE_DIR/grafana/data"
-        export GF_PATHS_LOGS="$STACK_STATE_DIR/grafana/log"
-        export GF_PATHS_PLUGINS="$STACK_STATE_DIR/grafana/plugins"
-        export GF_PATHS_PROVISIONING="$STACK_OBSERVABILITY_DIR/grafana/provisioning"
-        export GRAFANA_DASHBOARDS_DIR="$STACK_OBSERVABILITY_DIR/grafana/dashboards"
+        mkdir -p "$HRNS_STATE_DIR/grafana/data" "$HRNS_STATE_DIR/grafana/log"
+        export GF_PATHS_DATA="$HRNS_STATE_DIR/grafana/data"
+        export GF_PATHS_LOGS="$HRNS_STATE_DIR/grafana/log"
+        export GF_PATHS_PLUGINS="$HRNS_STATE_DIR/grafana/plugins"
+        export GF_PATHS_PROVISIONING="$HRNS_OBSERVABILITY_DIR/grafana/provisioning"
+        export GRAFANA_DASHBOARDS_DIR="$HRNS_OBSERVABILITY_DIR/grafana/dashboards"
         export GF_SERVER_HTTP_ADDR=127.0.0.1
-        export GF_SERVER_HTTP_PORT="$STACK_PORT_GRAFANA"
+        export GF_SERVER_HTTP_PORT="$HRNS_PORT_GRAFANA"
         # Local use on 127.0.0.1 only: no login, the visitor is an administrator.
         export GF_AUTH_ANONYMOUS_ENABLED=true
         export GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
@@ -174,15 +174,15 @@ let
       description = "Task board that runs agents in git worktrees";
       ready = http p.kandev "/ready";
       command = script "kandev" ''
-        export KANDEV_HOME_DIR="$STACK_STATE_DIR/kandev"
-        export AGENTCTL_PORT="$STACK_PORT_KANDEV_AGENTCTL"
+        export KANDEV_HOME_DIR="$HRNS_STATE_DIR/kandev"
+        export AGENTCTL_PORT="$HRNS_PORT_KANDEV_AGENTCTL"
         export KANDEV_NO_BROWSER=1
         mkdir -p "$KANDEV_HOME_DIR"
         # Kandev reads ./config.yaml of its working directory. Its state
         # directory is the working directory, so that a config.yaml of the
         # project is not read as Kandev configuration.
         cd "$KANDEV_HOME_DIR"
-        exec ${lib.getExe pinned.kandev} run --port "$STACK_PORT_KANDEV" --headless
+        exec ${lib.getExe pinned.kandev} run --port "$HRNS_PORT_KANDEV" --headless
       '';
     };
 
@@ -194,17 +194,17 @@ let
         # Structurizr writes workspace.json and .structurizr/ into its data
         # directory. The data directory is in the state directory and holds
         # links to the files of docs/architecture, which stays clean.
-        data="$STACK_STATE_DIR/structurizr"
+        data="$HRNS_STATE_DIR/structurizr"
         mkdir -p "$data"
         ${pkgs.findutils}/bin/find "$data" -maxdepth 1 -type l -delete
-        if [ ! -f "$STACK_ROOT/docs/architecture/workspace.dsl" ]; then
+        if [ ! -f "$HRNS_ROOT/docs/architecture/workspace.dsl" ]; then
           echo "docs/architecture/workspace.dsl does not exist." >&2
           exit 1
         fi
-        for entry in "$STACK_ROOT"/docs/architecture/*; do
+        for entry in "$HRNS_ROOT"/docs/architecture/*; do
           ln -s "$entry" "$data/$(basename "$entry")"
         done
-        export STRUCTURIZR_JAVA_OPTS="-Dserver.port=$STACK_PORT_STRUCTURIZR -Dserver.address=127.0.0.1"
+        export STRUCTURIZR_JAVA_OPTS="-Dserver.port=$HRNS_PORT_STRUCTURIZR -Dserver.address=127.0.0.1"
         exec ${lib.getExe pinned.structurizr} local "$data"
       '';
     };
@@ -220,7 +220,7 @@ let
         failure_threshold = 60;
       };
       command = script "structurizr-mcp" ''
-        export STRUCTURIZR_MCP_JAVA_OPTS="-Dserver.port=$STACK_PORT_STRUCTURIZR_MCP -Dserver.address=127.0.0.1"
+        export STRUCTURIZR_MCP_JAVA_OPTS="-Dserver.port=$HRNS_PORT_STRUCTURIZR_MCP -Dserver.address=127.0.0.1"
         exec ${lib.getExe pinned.structurizr-mcp} -dsl -mermaid -plantuml
       '';
     };
@@ -236,25 +236,25 @@ let
 
   url = port: path: "http://127.0.0.1:${toString port}${path}";
 
-  # NAME=value lines for `stack env`, and for scripts and agents.
+  # NAME=value lines for `hrns env`, and for scripts and agents.
   urls = {
-    STACK_KANDEV_URL = url p.kandev "";
-    STACK_STRUCTURIZR_URL = url p.structurizr "";
+    HRNS_KANDEV_URL = url p.kandev "";
+    HRNS_STRUCTURIZR_URL = url p.structurizr "";
     STRUCTURIZR_MCP_URL = url p.structurizrMcp "/mcp";
-    STACK_GRAFANA_URL = url p.grafana "";
-    STACK_PROMETHEUS_URL = url p.prometheus "";
-    STACK_LOKI_URL = url p.loki "";
-    STACK_TEMPO_URL = url p.tempo "";
-    STACK_OTLP_HTTP_URL = url p.otlpHttp "";
-    STACK_OTLP_GRPC_ENDPOINT = "127.0.0.1:${toString p.otlpGrpc}";
-    STACK_WEBHOOK_URL = url p.webhook "/events";
-    STACK_LOG_WEBHOOK_URL = url p.logCollector "/webhook";
+    HRNS_GRAFANA_URL = url p.grafana "";
+    HRNS_PROMETHEUS_URL = url p.prometheus "";
+    HRNS_LOKI_URL = url p.loki "";
+    HRNS_TEMPO_URL = url p.tempo "";
+    HRNS_OTLP_HTTP_URL = url p.otlpHttp "";
+    HRNS_OTLP_GRPC_ENDPOINT = "127.0.0.1:${toString p.otlpGrpc}";
+    HRNS_WEBHOOK_URL = url p.webhook "/events";
+    HRNS_LOG_WEBHOOK_URL = url p.logCollector "/webhook";
   };
 
   exports = env: lib.concatStringsSep "\n" (lib.mapAttrsToList (n: v: "export ${n}=${lib.escapeShellArg v}") env);
 
-  stack = pkgs.writeShellApplication {
-    name = "stack";
+  hrns = pkgs.writeShellApplication {
+    name = "hrns";
     runtimeInputs = [
       pkgs.process-compose
       pkgs.git
@@ -266,9 +266,9 @@ let
       root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
       # Kandev does not accept a state path with a symbolic link in it.
       root="$(cd "$root" && pwd -P)"
-      export STACK_ROOT="$root"
-      export STACK_STATE_DIR="$root/${settings.stateDir}"
-      export STACK_OBSERVABILITY_DIR="''${STACK_OBSERVABILITY_DIR:-${observability}}"
+      export HRNS_ROOT="$root"
+      export HRNS_STATE_DIR="$root/${settings.stateDir}"
+      export HRNS_OBSERVABILITY_DIR="''${HRNS_OBSERVABILITY_DIR:-${observability}}"
       ${exports staticEnv}
       ${exports urls}
 
@@ -281,60 +281,60 @@ let
       export CILOGS_REPOSITORIES="''${CILOGS_REPOSITORIES:-$repos}"
       if [ -n "$CILOGS_REPOSITORIES" ]; then
         first="''${CILOGS_REPOSITORIES%%,*}"
-        export STACK_GITHUB_OWNER="''${first%%/*}"
-        export STACK_GITHUB_SEARCH_QUERY="repo:''${CILOGS_REPOSITORIES//,/ repo:}"
+        export HRNS_GITHUB_OWNER="''${first%%/*}"
+        export HRNS_GITHUB_SEARCH_QUERY="repo:''${CILOGS_REPOSITORIES//,/ repo:}"
       else
-        export STACK_GITHUB_OWNER="none"
-        export STACK_GITHUB_SEARCH_QUERY=""
+        export HRNS_GITHUB_OWNER="none"
+        export HRNS_GITHUB_SEARCH_QUERY=""
       fi
 
       pc=(process-compose --port ${toString p.processCompose})
 
       print_urls() {
         cat <<TEXT
-      Kandev (task board):        $STACK_KANDEV_URL
-      Structurizr (diagrams):     $STACK_STRUCTURIZR_URL
+      Kandev (task board):        $HRNS_KANDEV_URL
+      Structurizr (diagrams):     $HRNS_STRUCTURIZR_URL
       Structurizr MCP server:     $STRUCTURIZR_MCP_URL
-      Grafana (CI dashboards):    $STACK_GRAFANA_URL
-      Prometheus (metrics):       $STACK_PROMETHEUS_URL
-      Loki (logs):                $STACK_LOKI_URL
-      Tempo (traces):             $STACK_TEMPO_URL
-      Collector OTLP (HTTP):      $STACK_OTLP_HTTP_URL
-      GitHub webhook (traces):    $STACK_WEBHOOK_URL
-      GitHub webhook (logs):      $STACK_LOG_WEBHOOK_URL
+      Grafana (CI dashboards):    $HRNS_GRAFANA_URL
+      Prometheus (metrics):       $HRNS_PROMETHEUS_URL
+      Loki (logs):                $HRNS_LOKI_URL
+      Tempo (traces):             $HRNS_TEMPO_URL
+      Collector OTLP (HTTP):      $HRNS_OTLP_HTTP_URL
+      GitHub webhook (traces):    $HRNS_WEBHOOK_URL
+      GitHub webhook (logs):      $HRNS_LOG_WEBHOOK_URL
       Repositories:               ''${CILOGS_REPOSITORIES:-(none: no GitHub origin remote, and nix/settings.nix has no list)}
-      State directory:            $STACK_STATE_DIR
+      State directory:            $HRNS_STATE_DIR
       TEXT
       }
 
       case "''${1:-help}" in
         up)
-          mkdir -p "$STACK_STATE_DIR"
+          mkdir -p "$HRNS_STATE_DIR"
           # macOS limits the path of a Unix socket to 103 bytes. Kandev makes
           # one at <state>/kandev/supervisor/control.sock.
-          socket="$STACK_STATE_DIR/kandev/supervisor/control.sock"
+          socket="$HRNS_STATE_DIR/kandev/supervisor/control.sock"
           if [ "''${#socket}" -gt 100 ]; then
-            echo "stack: the project path is too long for Kandev (socket path of ''${#socket} bytes, limit 100):" >&2
+            echo "hrns: the project path is too long for Kandev (socket path of ''${#socket} bytes, limit 100):" >&2
             echo "  $socket" >&2
             echo "  Move the project to a shorter path." >&2
             exit 1
           fi
           if "''${pc[@]}" process list >/dev/null 2>&1; then
-            echo "stack: the services are already up. Use 'stack status' or 'stack down'."
+            echo "hrns: the services are already up. Use 'hrns status' or 'hrns down'."
             exit 0
           fi
           dotenv=(--disable-dotenv)
           if [ -f "$root/.env" ]; then
             dotenv=(--env "$root/.env")
           else
-            echo "stack: no .env file. GitHub scrape and log collection are off (see .env.example)."
+            echo "hrns: no .env file. GitHub scrape and log collection are off (see .env.example)."
           fi
-          "''${pc[@]}" up --config ${composeFile} --detached --log-file "$STACK_STATE_DIR/process-compose.log" "''${dotenv[@]}"
-          echo "stack: started. 'stack status' shows when each service is ready."
+          "''${pc[@]}" up --config ${composeFile} --detached --log-file "$HRNS_STATE_DIR/process-compose.log" "''${dotenv[@]}"
+          echo "hrns: started. 'hrns status' shows when each service is ready."
           print_urls
           ;;
         down)
-          "''${pc[@]}" down || echo "stack: the services are not up."
+          "''${pc[@]}" down || echo "hrns: the services are not up."
           ;;
         status)
           "''${pc[@]}" process list --output wide
@@ -347,11 +347,11 @@ let
             total=$(printf '%s' "$state" | grep -c '"name"' || true)
             ready=$(printf '%s' "$state" | grep -c '"is_ready": *"Ready"' || true)
             if [ "$total" -gt 0 ] && [ "$ready" -eq "$total" ]; then
-              echo "stack: all $total services are ready."
+              echo "hrns: all $total services are ready."
               exit 0
             fi
             if [ "$(date +%s)" -ge "$deadline" ]; then
-              echo "stack: only $ready of $total services are ready." >&2
+              echo "hrns: only $ready of $total services are ready." >&2
               "''${pc[@]}" process list --output wide >&2 || true
               exit 1
             fi
@@ -363,24 +363,24 @@ let
           ;;
         logs)
           if [ -z "''${2:-}" ]; then
-            echo "usage: stack logs <service>" >&2
+            echo "usage: hrns logs <service>" >&2
             exit 2
           fi
           "''${pc[@]}" process logs "$2" "''${@:3}"
           ;;
         restart)
-          "''${pc[@]}" process restart "''${2:?usage: stack restart <service>}"
+          "''${pc[@]}" process restart "''${2:?usage: hrns restart <service>}"
           ;;
         urls)
           print_urls
           ;;
         env)
           # NAME=value lines for scripts and agents.
-          env | grep -E '^(STACK_|STRUCTURIZR_MCP_URL=|CILOGS_REPOSITORIES=)' | sort
+          env | grep -E '^(HRNS_|STRUCTURIZR_MCP_URL=|CILOGS_REPOSITORIES=)' | sort
           ;;
         *)
           cat <<'TEXT'
-      usage: stack <command>
+      usage: hrns <command>
 
         up                 start all services in the background
         down               stop all services
@@ -400,5 +400,5 @@ let
   };
 in
 {
-  inherit stack composeFile urls;
+  inherit hrns composeFile urls;
 }

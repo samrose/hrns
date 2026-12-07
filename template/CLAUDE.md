@@ -18,7 +18,7 @@ or changes a dependency between them, do these steps in the same change:
 4. Correct the model until the two commands exit with 0.
 
 The Structurizr MCP server (`.mcp.json`, name `structurizr`) can parse and
-inspect DSL text too. It runs locally. Start it with `stack up`.
+inspect DSL text too. It runs locally. Start it with `hrns up`.
 
 ## 2. Use the dependency tool of the ecosystem to find real dependencies
 
@@ -72,7 +72,7 @@ change and show the diff.
 The log text of failed CI jobs is in the local Loki (the log store), if the
 services are up and `GITHUB_TOKEN` is set in `.env`.
 
-- Loki address: `http://127.0.0.1:3100` (`stack env` prints `STACK_LOKI_URL`).
+- Loki address: `http://127.0.0.1:3100` (`hrns env` prints `HRNS_LOKI_URL`).
 - Grafana dashboard "CI failures": `http://127.0.0.1:3000/d/ci-failures`.
 - Query for the failed steps of one run (LogQL, the Loki query language):
 
@@ -83,7 +83,7 @@ services are up and `GITHUB_TOKEN` is set in `.env`.
 - The same query with `curl`:
 
   ```sh
-  curl -sG "$STACK_LOKI_URL/loki/api/v1/query_range" \
+  curl -sG "$HRNS_LOKI_URL/loki/api/v1/query_range" \
     --data-urlencode 'query={service_name="github-actions", github_conclusion!="success"} | github_run_id="<RUN_ID>" | github_step_conclusion="failure"' \
     --data-urlencode "start=$(( $(date +%s) - 86400 ))000000000" \
     --data-urlencode 'limit=2000' --data-urlencode 'direction=forward' \

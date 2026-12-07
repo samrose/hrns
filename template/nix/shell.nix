@@ -1,4 +1,4 @@
-# The development shell: detected toolchains, the pinned tools, and `stack`.
+# The development shell: detected toolchains, the pinned tools, and `hrns`.
 {
   pkgs,
   root,
@@ -13,7 +13,7 @@ let
 
   tools = [
     # The four functions.
-    services.stack
+    services.hrns
     pinned.kandev
     pinned.structurizr
     pinned.structurizr-mcp
@@ -46,17 +46,17 @@ pkgs.mkShellNoCC (
     # Addresses for agents and scripts. .mcp.json reads STRUCTURIZR_MCP_URL.
     inherit (services.urls)
       STRUCTURIZR_MCP_URL
-      STACK_GRAFANA_URL
-      STACK_LOKI_URL
-      STACK_TEMPO_URL
-      STACK_PROMETHEUS_URL
-      STACK_STRUCTURIZR_URL
-      STACK_KANDEV_URL
+      HRNS_GRAFANA_URL
+      HRNS_LOKI_URL
+      HRNS_TEMPO_URL
+      HRNS_PROMETHEUS_URL
+      HRNS_STRUCTURIZR_URL
+      HRNS_KANDEV_URL
       ;
 
     shellHook = ''
       ${lib.concatMapStringsSep "\n" (l: "echo ${lib.escapeShellArg l}") toolchains.summary}
-      echo "services: 'stack up' starts them, 'stack down' stops them, 'stack urls' shows the addresses."
+      echo "services: 'hrns up' starts them, 'hrns down' stops them, 'hrns urls' shows the addresses."
     '';
 
     passthru = {

@@ -42,12 +42,12 @@ in
 
   checks = forAll (pkgs: import ./checks.nix { inherit pkgs root; });
 
-  # `nix build .#kandev`, `nix run .#stack -- up`, and so on.
+  # `nix build .#kandev`, `nix run .#hrns -- up`, and so on.
   packages = forAll (
     pkgs:
     let
       shell = import ./shell.nix { inherit pkgs root; };
     in
-    shell.pinned // { inherit (shell.services) stack; }
+    shell.pinned // { inherit (shell.services) hrns; }
   );
 }

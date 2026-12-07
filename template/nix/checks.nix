@@ -22,11 +22,11 @@ in
           nativeBuildInputs = [ pkgs.opentelemetry-collector-contrib ];
           GITHUB_TOKEN = "check";
           GITHUB_WEBHOOK_SECRET = "";
-          STACK_GITHUB_OWNER = "example";
-          STACK_GITHUB_SEARCH_QUERY = "repo:example/example";
-          STACK_GITHUB_SCRAPE_INTERVAL = settings.github.scrapeInterval;
+          HRNS_GITHUB_OWNER = "example";
+          HRNS_GITHUB_SEARCH_QUERY = "repo:example/example";
+          HRNS_GITHUB_SCRAPE_INTERVAL = settings.github.scrapeInterval;
         }
-        // lib.mapAttrs' (n: v: lib.nameValuePair "STACK_PORT_${lib.toUpper (lib.concatMapStrings (c: if lib.toUpper c == c && lib.toLower c != c then "_${c}" else c) (lib.stringToCharacters n))}" (toString v)) settings.ports
+        // lib.mapAttrs' (n: v: lib.nameValuePair "HRNS_PORT_${lib.toUpper (lib.concatMapStrings (c: if lib.toUpper c == c && lib.toLower c != c then "_${c}" else c) (lib.stringToCharacters n))}" (toString v)) settings.ports
       )
       ''
         otelcol-contrib validate --config=${../observability/otelcol.yaml}
@@ -36,7 +36,7 @@ in
 
   # The process-compose definition is valid.
   services-config = pkgs.runCommand "services-config-check" { nativeBuildInputs = [ pkgs.process-compose ]; } ''
-    export HOME=$TMPDIR STACK_ROOT=$TMPDIR
+    export HOME=$TMPDIR HRNS_ROOT=$TMPDIR
     process-compose up --config ${services.composeFile} --dry-run --disable-dotenv --no-server
     touch $out
   '';

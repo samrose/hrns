@@ -24,7 +24,7 @@ What you get, and how to use it: [`template/README-devenv.md`](template/README-d
 | `template/` | The files that `nix flake init -t` copies. |
 | `template/nix/toolchains/` | One detector for each ecosystem. |
 | `template/nix/pkgs/` | Pinned packages that nixpkgs does not have: Kandev, Structurizr, Structurizr MCP, Grafana, the CI log collector. |
-| `template/nix/services/` | The service definitions and the `stack` command. |
+| `template/nix/services/` | The service definitions and the `hrns` command. |
 | `template/observability/` | Collector, Prometheus, Tempo, Loki and Grafana configuration, and dashboards. |
 | `tests/fixtures/toolchains/` | One fake project for each ecosystem and each error case. |
 | `tests/fixtures/ci/` | Recorded-format webhook payloads and job logs (synthetic data). |
@@ -37,7 +37,7 @@ What you get, and how to use it: [`template/README-devenv.md`](template/README-d
 ```sh
 nix flake check                              # detectors, configs, model, log collector unit tests
 nix develop .#fixture-go -c go version       # one shell for each fixture
-nix develop -c sh -c 'stack up && stack wait && python3 tests/replay.py'
+nix develop -c sh -c 'hrns up && hrns wait && python3 tests/replay.py'
 ```
 
 After a `nix flake update`, run `cp flake.lock template/flake.lock`. A check fails if the two files differ.
