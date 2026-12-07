@@ -41,6 +41,8 @@
       # selects for a fixture, or its error message.
       fixtures = lib.mapAttrs (_: t: t.fixtures) tests;
 
+      devShells = lib.genAttrs systems (system: self'.devShells.${system} // tests.${system}.shells);
+
       checks = lib.genAttrs systems (system: (self'.checks.${system} or { }) // tests.${system}.checks);
     };
 }

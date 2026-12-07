@@ -12,7 +12,11 @@ let
   lib = nixpkgs.lib;
 
   # Unfree packages that the shell is permitted to use. Nothing else unfree evaluates.
-  unfree = [ "claude-code" ];
+  unfree = [
+    "claude-code"
+    # The prebuilt Structurizr file contains a closed part. See nix/pkgs/structurizr.nix.
+    "structurizr"
+  ];
 
   pkgsFor =
     system:
@@ -29,6 +33,7 @@ in
   lib = {
     inherit pkgsFor;
     detect = pkgs: dir: import ./toolchains { inherit pkgs; root = dir; };
+    shellFor = pkgs: dir: import ./shell.nix { inherit pkgs; root = dir; };
   };
 
   devShells = forAll (pkgs: {

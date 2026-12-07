@@ -42,6 +42,13 @@ in
 {
   inherit fixtures;
 
+  # One shell for each fixture that must succeed: `nix develop .#fixture-go`.
+  shells = lib.listToAttrs (
+    map (name: lib.nameValuePair "fixture-${name}" (template.lib.shellFor pkgs (dir + "/${name}"))) (
+      lib.filter (name: (builtins.fromJSON (builtins.readFile (dir + "/${name}/expect.json"))).ok) names
+    )
+  );
+
   checks.toolchain-detectors =
     if failed != [ ] then
       throw "toolchain detector tests failed:\n${lib.concatStringsSep "\n" failed}"
