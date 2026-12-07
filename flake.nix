@@ -1,0 +1,46 @@
+{
+  description = "Nix flake template for supervised multi-agent development";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
+
+  outputs =
+    { nixpkgs, rust-overlay, ... }:
+    let
+      lib = nixpkgs.lib;
+      # Add systems here (and in template/flake.nix).
+      systems = [ "aarch64-darwin" ];
+
+      # This repository uses the template on itself.
+      self' = import ./template/nix {
+        inherit nixpkgs rust-overlay systems;
+        root = ./.;
+      };
+
+      tests = lib.genAttrs systems (
+        system:
+        import ./tests {
+          pkgs = self'.lib.pkgsFor system;
+          template = self';
+        }
+      );
+    in
+    self'
+    // {
+      templates.default = {
+        path = ./template;
+        description = "Kandev, Structurizr, CI observability and detected language toolchains";
+      };
+
+      # `nix eval .#fixtures.aarch64-darwin.<name>.summary` shows what a detector
+      # selects for a fixture, or its error message.
+      fixtures = lib.mapAttrs (_: t: t.fixtures) tests;
+
+      checks = lib.genAttrs systems (system: (self'.checks.${system} or { }) // tests.${system}.checks);
+    };
+}

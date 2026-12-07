@@ -1,0 +1,1 @@
+{ "ok": true, "selected": { "zig": "0.15", "java": "21" }, "unmanaged": ["some-tool-that-nixpkgs-does-not-have"] }

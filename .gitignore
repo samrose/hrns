@@ -1,0 +1,6 @@
+# Service state and secrets of the development environment
+.devstate/
+.env
+.direnv/
+result
+result-*

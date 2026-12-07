@@ -1,0 +1,4 @@
+# Tools that have no specific detector.
+zig 0.15.2
+java temurin-21.0.2+13.0.LTS
+some-tool-that-nixpkgs-does-not-have 1.0.0
