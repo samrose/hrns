@@ -213,3 +213,14 @@ Each entry gives the decision, the reason, and the alternative that was not sele
 - **Limit:** For a subdirectory of a git repository, the detectors read the repository root. Nix
   ignores the `dir` parameter for a non-flake input.
 - **Alternative:** `--impure` with an environment variable. Not permitted by the constraints.
+
+### D24. The list of projects is a local, git-ignored file
+
+- **Decision:** `hrns add <path> [name]` writes `name<TAB>path` to `.hrns-projects` in the directory
+  of the environment. `hrns shell <name>` reads it at run time. Nix evaluation does not read it.
+- **Reason:** The paths are specific to one machine, so they must not be committed. A run-time
+  file needs no change to the flake, and evaluation stays pure.
+- **Result:** If `nix/settings.nix` has no repository list, `hrns up` watches the `origin` remote
+  of the current code directory and of each project in the list.
+- **Alternative:** A `projects` table in `nix/settings.nix`. Not selected: it commits local paths,
+  and each new project would need a file edit.

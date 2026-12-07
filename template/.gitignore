@@ -1,6 +1,7 @@
 # Development environment (see README-devenv.md)
 .devstate/
 .env
+.hrns-projects
 .direnv/
 result
 result-*

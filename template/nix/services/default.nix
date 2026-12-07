@@ -260,6 +260,7 @@ let
       pkgs.git
       pkgs.coreutils
       pkgs.gnused
+      pkgs.gawk
     ];
     # `nix` comes from the PATH of the user (for `hrns shell`).
     excludeShellChecks = [ "SC2016" ];
@@ -269,9 +270,39 @@ let
       # `hrns shell` sets it, because that shell is in a different directory.
       root="''${HRNS_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 
-      # --project <path>: the code is in a different directory.
+      # The list of projects: one line for each project, "name<TAB>path".
+      # The file is local to this machine and git-ignored.
+      projects_file="$root/.hrns-projects"
+
+      # Prints the directory for a project name or a path.
+      resolve() {
+        local found=""
+        if [ -f "$projects_file" ]; then
+          found="$(awk -F '\t' -v n="$1" '$1 == n { print $2 }' "$projects_file")"
+        fi
+        if [ -n "$found" ]; then
+          if [ ! -d "$found" ]; then
+            echo "hrns: the directory of project '$1' does not exist: $found" >&2
+            return 1
+          fi
+          printf '%s\n' "$found"
+        elif [ -d "$1" ]; then
+          (cd "$1" && pwd -P)
+        else
+          echo "hrns: '$1' is not a project name (see 'hrns projects') and not a directory." >&2
+          return 1
+        fi
+      }
+
+      # Prints "owner/name" if the origin remote of a directory is on GitHub.
+      github_repo() {
+        { git -C "$1" remote get-url origin 2>/dev/null || true; } \
+          | sed -nE 's#^(https://|ssh://git@|git@)github\.com[:/]([^/]+/[^/]+)$#\2#p' | sed -E 's#\.git$##'
+      }
+
+      # --project <name or path>: the code is in a different directory.
       if [ "''${1:-}" = "--project" ]; then
-        HRNS_PROJECT="$(cd "''${2:?usage: hrns --project <path> <command>}" && pwd -P)"
+        HRNS_PROJECT="$(resolve "''${2:?usage: hrns --project <name or path> <command>}")"
         shift 2
       fi
       export HRNS_PROJECT="''${HRNS_PROJECT:-}"
@@ -294,8 +325,16 @@ let
       # The repositories to watch: nix/settings.nix, or the `origin` remote.
       repos=${lib.escapeShellArg (lib.concatStringsSep "," settings.github.repositories)}
       if [ -z "$repos" ]; then
-        origin="$(git -C "$code" remote get-url origin 2>/dev/null || true)"
-        repos="$(printf '%s' "$origin" | sed -nE 's#^(https://|ssh://git@|git@)github\.com[:/]([^/]+/[^/]+)$#\2#p' | sed -E 's#\.git$##')"
+        # The code directory and each project in the list.
+        dirs=("$code")
+        if [ -f "$projects_file" ]; then
+          while IFS=$'\t' read -r _ path; do
+            if [ -d "$path" ]; then
+              dirs+=("$path")
+            fi
+          done < "$projects_file"
+        fi
+        repos="$(for d in "''${dirs[@]}"; do github_repo "$d"; done | awk 'NF && !seen[$0]++' | paste -sd, -)"
       fi
       export CILOGS_REPOSITORIES="''${CILOGS_REPOSITORIES:-$repos}"
       if [ -n "$CILOGS_REPOSITORIES" ]; then
@@ -329,11 +368,59 @@ let
       }
 
       case "''${1:-help}" in
+        add)
+          # hrns add <path> [name]: the default name is the directory name.
+          dir="$(cd "''${2:?usage: hrns add <path> [name]}" && pwd -P)"
+          name="''${3:-$(basename "$dir")}"
+          case "$name" in
+            */* | "" | -*)
+              echo "hrns: '$name' is not a valid project name (no '/', no '-' at the start)." >&2
+              exit 2
+              ;;
+          esac
+          touch "$projects_file"
+          if awk -F '\t' -v n="$name" '$1 == n { found = 1 } END { exit !found }' "$projects_file"; then
+            echo "hrns: a project with the name '$name' exists. Use 'hrns remove $name' first, or give a different name." >&2
+            exit 1
+          fi
+          printf '%s\t%s\n' "$name" "$dir" >> "$projects_file"
+          echo "hrns: added project '$name' at $dir"
+          if ! git -C "$dir" rev-parse --show-toplevel >/dev/null 2>&1; then
+            echo "hrns: note: $dir is not a git repository. Nix copies the full directory for each shell."
+          fi
+          if "''${pc[@]}" process list >/dev/null 2>&1 && [ -n "$(github_repo "$dir")" ]; then
+            echo "hrns: the services are up. Run 'hrns down' and 'hrns up' to watch $(github_repo "$dir")."
+          fi
+          ;;
+        remove)
+          name="''${2:?usage: hrns remove <name>}"
+          if [ ! -f "$projects_file" ] || ! awk -F '\t' -v n="$name" '$1 == n { found = 1 } END { exit !found }' "$projects_file"; then
+            echo "hrns: no project has the name '$name'." >&2
+            exit 1
+          fi
+          awk -F '\t' -v n="$name" '$1 != n' "$projects_file" > "$projects_file.tmp"
+          mv "$projects_file.tmp" "$projects_file"
+          echo "hrns: removed project '$name' from the list. The directory is not changed."
+          ;;
+        projects)
+          if [ ! -s "$projects_file" ]; then
+            echo "hrns: no projects. Add one with: hrns add <path> [name]"
+            exit 0
+          fi
+          while IFS=$'\t' read -r name path; do
+            repo="$(github_repo "$path" || true)"
+            state=""
+            if [ ! -d "$path" ]; then
+              state="  (the directory does not exist)"
+            fi
+            printf '%-20s %s%s%s\n' "$name" "$path" "''${repo:+  [GitHub: $repo]}" "$state"
+          done < "$projects_file"
+          ;;
         shell)
           # Opens a shell with the toolchain of the code at <path>.
           # Nix copies the git-tracked files of <path> to the Nix store and
           # reads the version files there. This is pure evaluation.
-          dir="$(cd "''${2:?usage: hrns shell <path> [command...]}" && pwd -P)"
+          dir="$(resolve "''${2:?usage: hrns shell <name or path> [command...]}")"
           if top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)"; then
             top="$(cd "$top" && pwd -P)"
             ref="git+file://$top"
@@ -427,9 +514,13 @@ let
           ;;
         *)
           cat <<'TEXT'
-      usage: hrns [--project <path>] <command>
+      usage: hrns [--project <name or path>] <command>
 
-        shell <path> [cmd] open a shell with the toolchain of the code at <path>
+        add <path> [name]  add a project (code in a different directory) to the list
+        remove <name>      remove a project from the list (the directory stays)
+        projects           show the list of projects
+        shell <name|path> [cmd]
+                           open a shell with the toolchain of that project
         up                 start all services in the background
         down               stop all services
         status             show each service and its state

@@ -62,13 +62,26 @@ For a tool that needs only a `.tool-versions` line, add one entry to the
 
 ## Work on code in a different directory
 
-The environment can be in one directory and the code in a second directory.
-Run this in the directory of the environment:
+The environment can be in one directory and the code in other directories.
+Add each code directory to the list of projects one time:
 
 ```sh
-hrns shell /path/to/code            # open a shell in /path/to/code with its toolchain
-hrns shell /path/to/code go test ./...   # or run one command there
+hrns add /path/to/code            # the name is the directory name ("code")
+hrns add /path/to/other api       # or give a name
+hrns projects                     # show the list
+hrns remove api                   # remove from the list (the directory stays)
 ```
+
+Then use the name (a path works too):
+
+```sh
+hrns shell code                   # open a shell in that directory with its toolchain
+hrns shell code go test ./...     # or run one command there
+```
+
+The list is the file `.hrns-projects` in the directory of the environment. It
+holds paths of this machine, so it is git-ignored. `hrns up` watches the
+GitHub repository (the `origin` remote) of each project in the list.
 
 - The toolchain detectors read the version files of `/path/to/code`, not of this directory.
 - Nix copies the git-tracked files of that repository to the Nix store and reads them there.
@@ -79,7 +92,7 @@ hrns shell /path/to/code go test ./...   # or run one command there
 - State, `.env` and the services stay in the directory of the environment.
 - In that shell, `hrns up` watches the GitHub repository of the code directory (its `origin` remote).
   It shows the architecture model of the code directory if `docs/architecture/workspace.dsl` exists there.
-- Outside of that shell, `hrns --project /path/to/code up` does the same for the services.
+- Outside of that shell, `hrns --project <name or path> up` does the same for the services.
 
 Without `hrns`, the equal command is:
 
@@ -101,7 +114,7 @@ All state is in `.devstate/` (git-ignored). Every service listens on
 | Grafana | http://127.0.0.1:3000 (folder "CI", no login) |
 | Prometheus / Loki / Tempo | :9090 / :3100 / :3200 |
 
-Commands: `hrns up | down | status | wait | logs <service> | restart <service> | urls | env`.
+Commands: `hrns add | remove | projects | shell | up | down | status | wait | logs <service> | restart <service> | urls | env`.
 
 ## CI observability: two operating modes
 
