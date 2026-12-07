@@ -7,10 +7,17 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # The code that the toolchain detectors read, if it is not this directory.
+    # The default is an empty directory, which means "this directory".
+    # `hrns shell <path>` replaces it with the code at <path>.
+    project = {
+      url = "path:/private/var/empty";
+      flake = false;
+    };
   };
 
   outputs =
-    { nixpkgs, rust-overlay, ... }:
+    { nixpkgs, rust-overlay, project, ... }:
     let
       lib = nixpkgs.lib;
       # Add systems here (and in template/flake.nix).
@@ -18,7 +25,7 @@
 
       # This repository uses the template on itself.
       self' = import ./template/nix {
-        inherit nixpkgs rust-overlay systems;
+        inherit nixpkgs rust-overlay systems project;
         root = ./.;
       };
 

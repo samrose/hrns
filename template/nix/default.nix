@@ -2,7 +2,10 @@
 #
 #   root:    the project root (a path). The detectors read version files from it.
 #   systems: the list of systems to build for.
+#   project: optional. A second directory with the code. If it is not empty,
+#            the detectors read the version files from it, and not from root.
 {
+  project ? null,
   nixpkgs,
   rust-overlay,
   root,
@@ -26,6 +29,9 @@ let
       config.allowUnfreePredicate = pkg: lib.elem (lib.getName pkg) unfree;
     };
 
+  # The directory that the toolchain detectors read.
+  codeRoot = if project != null && builtins.readDir project != { } then project else root;
+
   forAll = f: lib.genAttrs systems (system: f (pkgsFor system));
 in
 {
@@ -37,7 +43,7 @@ in
   };
 
   devShells = forAll (pkgs: {
-    default = import ./shell.nix { inherit pkgs root; };
+    default = import ./shell.nix { inherit pkgs; root = codeRoot; };
   });
 
   checks = forAll (pkgs: import ./checks.nix { inherit pkgs root; });

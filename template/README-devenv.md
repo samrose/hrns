@@ -60,6 +60,33 @@ never downloads a different toolchain.
 For a tool that needs only a `.tool-versions` line, add one entry to the
 `known` table in `nix/toolchains/tool-versions.nix`.
 
+## Work on code in a different directory
+
+The environment can be in one directory and the code in a second directory.
+Run this in the directory of the environment:
+
+```sh
+hrns shell /path/to/code            # open a shell in /path/to/code with its toolchain
+hrns shell /path/to/code go test ./...   # or run one command there
+```
+
+- The toolchain detectors read the version files of `/path/to/code`, not of this directory.
+- Nix copies the git-tracked files of that repository to the Nix store and reads them there.
+  Evaluation stays pure. Run `git add` for a new version file first.
+- After a change to a version file, leave the shell and run `hrns shell` again.
+- If the path is a subdirectory of a git repository, the detectors read the repository root.
+- If the path is not in a git repository, Nix copies the full directory. That can be slow.
+- State, `.env` and the services stay in the directory of the environment.
+- In that shell, `hrns up` watches the GitHub repository of the code directory (its `origin` remote).
+  It shows the architecture model of the code directory if `docs/architecture/workspace.dsl` exists there.
+- Outside of that shell, `hrns --project /path/to/code up` does the same for the services.
+
+Without `hrns`, the equal command is:
+
+```sh
+nix develop /path/to/environment --override-input project git+file:///path/to/code
+```
+
 ## Services
 
 `hrns up` starts nine services with process-compose (a process supervisor).

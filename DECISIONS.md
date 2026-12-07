@@ -199,3 +199,17 @@ Each entry gives the decision, the reason, and the alternative that was not sele
 - **Decision:** The Kandev binary is unchanged. `README-devenv.md` states that Kandev checks for a new release
   (no install), and that some agent definitions use `npx -y`.
 - **Reason:** No configuration switch was found, and a change to the binary is outside the scope.
+
+### D23. Code in a different directory: a `project` flake input
+
+- **Decision:** The flake has a non-flake input `project`. `hrns shell <path>` runs
+  `nix develop <environment> --override-input project git+file://<path>`. If the input directory is
+  not empty, the detectors read it in place of the flake's own directory.
+- **Reason:** Pure evaluation cannot read an environment variable or an arbitrary local path. A
+  flake input is the pure method to give Nix a second directory. The override does not change `flake.lock`.
+- **Default:** `path:/private/var/empty`, an empty directory that macOS always has. An empty input
+  means "use this directory". Nix 2.24 does not accept a relative path for this, and `/var` is a
+  symbolic link. This default exists only on macOS. A Linux system needs a different empty path.
+- **Limit:** For a subdirectory of a git repository, the detectors read the repository root. Nix
+  ignores the `dir` parameter for a non-flake input.
+- **Alternative:** `--impure` with an environment variable. Not permitted by the constraints.

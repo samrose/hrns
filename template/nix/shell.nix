@@ -56,6 +56,10 @@ pkgs.mkShellNoCC (
 
     shellHook = ''
       ${lib.concatMapStringsSep "\n" (l: "echo ${lib.escapeShellArg l}") toolchains.summary}
+      if [ -n "''${HRNS_PROJECT:-}" ]; then
+        echo "project: $HRNS_PROJECT (the toolchain comes from its git-tracked version files)"
+        cd "$HRNS_PROJECT"
+      fi
       echo "services: 'hrns up' starts them, 'hrns down' stops them, 'hrns urls' shows the addresses."
     '';
 

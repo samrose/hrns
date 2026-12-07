@@ -197,11 +197,11 @@ let
         data="$HRNS_STATE_DIR/structurizr"
         mkdir -p "$data"
         ${pkgs.findutils}/bin/find "$data" -maxdepth 1 -type l -delete
-        if [ ! -f "$HRNS_ROOT/docs/architecture/workspace.dsl" ]; then
-          echo "docs/architecture/workspace.dsl does not exist." >&2
+        if [ ! -f "$HRNS_ARCHITECTURE_DIR/workspace.dsl" ]; then
+          echo "$HRNS_ARCHITECTURE_DIR/workspace.dsl does not exist." >&2
           exit 1
         fi
-        for entry in "$HRNS_ROOT"/docs/architecture/*; do
+        for entry in "$HRNS_ARCHITECTURE_DIR"/*; do
           ln -s "$entry" "$data/$(basename "$entry")"
         done
         export STRUCTURIZR_JAVA_OPTS="-Dserver.port=$HRNS_PORT_STRUCTURIZR -Dserver.address=127.0.0.1"
@@ -261,12 +261,31 @@ let
       pkgs.coreutils
       pkgs.gnused
     ];
+    # `nix` comes from the PATH of the user (for `hrns shell`).
+    excludeShellChecks = [ "SC2016" ];
     text = ''
       # Starts and stops the services of the development environment.
-      root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+      # HRNS_HOME: the directory of the environment (flake, .env, state).
+      # `hrns shell` sets it, because that shell is in a different directory.
+      root="''${HRNS_HOME:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+
+      # --project <path>: the code is in a different directory.
+      if [ "''${1:-}" = "--project" ]; then
+        HRNS_PROJECT="$(cd "''${2:?usage: hrns --project <path> <command>}" && pwd -P)"
+        shift 2
+      fi
+      export HRNS_PROJECT="''${HRNS_PROJECT:-}"
+      user_repos="''${CILOGS_REPOSITORIES:-}"
       # Kandev does not accept a state path with a symbolic link in it.
       root="$(cd "$root" && pwd -P)"
       export HRNS_ROOT="$root"
+      # The code directory: the origin remote and the architecture model come from it.
+      code="''${HRNS_PROJECT:-$root}"
+      if [ -f "$code/docs/architecture/workspace.dsl" ]; then
+        export HRNS_ARCHITECTURE_DIR="$code/docs/architecture"
+      else
+        export HRNS_ARCHITECTURE_DIR="$root/docs/architecture"
+      fi
       export HRNS_STATE_DIR="$root/${settings.stateDir}"
       export HRNS_OBSERVABILITY_DIR="''${HRNS_OBSERVABILITY_DIR:-${observability}}"
       ${exports staticEnv}
@@ -275,7 +294,7 @@ let
       # The repositories to watch: nix/settings.nix, or the `origin` remote.
       repos=${lib.escapeShellArg (lib.concatStringsSep "," settings.github.repositories)}
       if [ -z "$repos" ]; then
-        origin="$(git -C "$root" remote get-url origin 2>/dev/null || true)"
+        origin="$(git -C "$code" remote get-url origin 2>/dev/null || true)"
         repos="$(printf '%s' "$origin" | sed -nE 's#^(https://|ssh://git@|git@)github\.com[:/]([^/]+/[^/]+)$#\2#p' | sed -E 's#\.git$##')"
       fi
       export CILOGS_REPOSITORIES="''${CILOGS_REPOSITORIES:-$repos}"
@@ -304,10 +323,38 @@ let
       GitHub webhook (logs):      $HRNS_LOG_WEBHOOK_URL
       Repositories:               ''${CILOGS_REPOSITORIES:-(none: no GitHub origin remote, and nix/settings.nix has no list)}
       State directory:            $HRNS_STATE_DIR
+      Code directory:             $code
+      Architecture model:         $HRNS_ARCHITECTURE_DIR/workspace.dsl
       TEXT
       }
 
       case "''${1:-help}" in
+        shell)
+          # Opens a shell with the toolchain of the code at <path>.
+          # Nix copies the git-tracked files of <path> to the Nix store and
+          # reads the version files there. This is pure evaluation.
+          dir="$(cd "''${2:?usage: hrns shell <path> [command...]}" && pwd -P)"
+          if top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)"; then
+            top="$(cd "$top" && pwd -P)"
+            ref="git+file://$top"
+            if [ "$dir" != "$top" ]; then
+              echo "hrns: $dir is a subdirectory. The toolchain comes from the repository root: $top" >&2
+            fi
+          else
+            echo "hrns: $dir is not in a git repository. Nix copies the full directory." >&2
+            ref="path:$dir"
+          fi
+          cmd=()
+          if [ "$#" -gt 2 ]; then
+            cmd=(--command "''${@:3}")
+          fi
+          # The new shell finds the repositories of the code directory again.
+          if [ -z "$user_repos" ]; then
+            unset CILOGS_REPOSITORIES
+          fi
+          export HRNS_HOME="$root" HRNS_PROJECT="$dir"
+          exec nix develop "$root" --override-input project "$ref" "''${cmd[@]}"
+          ;;
         up)
           mkdir -p "$HRNS_STATE_DIR"
           # macOS limits the path of a Unix socket to 103 bytes. Kandev makes
@@ -380,8 +427,9 @@ let
           ;;
         *)
           cat <<'TEXT'
-      usage: hrns <command>
+      usage: hrns [--project <path>] <command>
 
+        shell <path> [cmd] open a shell with the toolchain of the code at <path>
         up                 start all services in the background
         down               stop all services
         status             show each service and its state

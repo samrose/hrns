@@ -16,9 +16,23 @@
         "type": "github"
       }
     },
+    "project": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793941935,
+        "narHash": "sha256-pQpattmS9VmO3ZIQUFn66az8GSmB4IvYhTTCFn6SUmo=",
+        "path": "/private/var/empty",
+        "type": "path"
+      },
+      "original": {
+        "path": "/private/var/empty",
+        "type": "path"
+      }
+    },
     "root": {
       "inputs": {
         "nixpkgs": "nixpkgs",
+        "project": "project",
         "rust-overlay": "rust-overlay"
       }
     },
