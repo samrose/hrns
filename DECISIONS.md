@@ -112,3 +112,90 @@ Each entry gives the decision, the reason, and the alternative that was not sele
 - **Decision:** All documented commands use `structurizr inspect ... -severity error`.
 - **Reason:** In version 2026.10.26, `inspect` exits with 1 if it prints any line, also for the
   `info` and `ignore` levels. Without the option, a correct model fails the check.
+
+### D12. Grafana: the official archive, not the nixpkgs package
+
+- **Decision:** `nix/pkgs/grafana.nix` fetches `grafana_13.3.2_..._darwin_arm64.tar.gz` from
+  `dl.grafana.com`. The hash is equal to the sha256 that Grafana publishes.
+- **Reason:** The nixpkgs package 13.3.2 is not in the binary cache for aarch64-darwin (a local
+  build needs 2.8 GiB of inputs). The nixpkgs package also has no Prometheus, Loki or Tempo data
+  source plugin. The official archive has them bundled, and its ad hoc signature is intact.
+- **Alternative:** nixpkgs `grafana` plus `grafanaPlugins.*`. Not selected because of the build time.
+
+### D13. Structurizr MCP server: source build with Maven
+
+- **Decision:** `buildMavenPackage` of the `structurizr-mcp` module at tag 2026.10.26.
+- **Reason:** The publisher has no binary release of the MCP server. The hosted instance is not permitted.
+- **Cost:** First build: about 5 minutes and 237 MiB of Maven dependencies (pinned by `mvnHash`).
+
+## CI observability
+
+### D14. Own log collector, because the GitHub receiver has no logs
+
+- **Decision:** `nix/pkgs/ci-log-collector` (Go, standard library only) polls the GitHub API,
+  downloads job logs and sends them as OTLP logs through the Collector to Loki.
+- **Reason:** The GitHub receiver 0.166.0 registers only metrics and traces (source: `factory.go`).
+- **Detail:** It computes the same trace ID and span IDs as the receiver, so logs and traces join.
+  A unit test compares the IDs with values from a run of the real receiver. A state file for each
+  repository prevents a second send after a restart.
+- **Limit:** The API gives one log file for each job. The collector assigns a line to a step by
+  time, so a line in the second of a step change can get the adjacent step.
+- **Limit:** A poll sees a run by its completion time in the `lookback` period. A re-run of a much
+  older run is found only if the API lists it in that period.
+
+### D15. `cicd.pipeline.run.errors` comes from the log collector
+
+- **Decision:** The log collector emits this counter (attributes `cicd.pipeline.name`, `error.type`).
+- **Reason:** The receiver emits no `cicd.*` metric. The collector sees every failed run by polling,
+  so the counter works without webhooks. It sends the value each minute so that Prometheus keeps the series.
+
+### D16. One set of `github.*` attributes on traces and logs
+
+- **Decision:** A `transform` processor in the Collector reads the webhook payload (span event) and
+  sets `github.repository`, `github.workflow`, `github.branch`, `github.job`, `github.run_id` and
+  related attributes. The log collector sets the same names.
+- **Reason:** In the receiver, `cicd.pipeline.name` is the workflow name on a run span but the job
+  name on a job span, and a job has no run ID or workflow name. Dashboard variables need one
+  meaning for each name. `github.repository` is `owner/name`.
+- **Alternative:** Use the receiver's attributes directly. Not selected for the reason above.
+
+### D17. Metrics go to Prometheus by OTLP
+
+- **Decision:** The Collector sends metrics to Prometheus's OTLP endpoint, with a short list of
+  promoted resource attributes.
+- **Reason:** `github.repository` must be a label on the scraper's `vcs.*` metrics.
+- **Alternative:** The Collector `prometheus` exporter with a scrape (the research recommendation,
+  because it makes no `target_info` series). Not selected because it gives no resource labels.
+  The Collector groups span metrics by `service.name`, so `target_info` stays small (3 series in the test).
+
+### D18. Dashboards use "value now minus value one period ago", not `increase()`
+
+- **Decision:** See `inc()` in `tools/gen-dashboards.py`.
+- **Reason:** A CI series often starts at 1 (a new branch). PromQL `increase()` gives 0 for it.
+- **Result:** Span metrics count a run at its arrival time. The counters start at 0 when the
+  Collector restarts, and the expression then shows 0 for that period, not a negative value.
+
+### D19. Settings that this machine made necessary
+
+- Loki `ingester.wal.disk_full_threshold: 0`: Loki refuses all writes when the disk is more than
+  90% full. A developer laptop is often in that state.
+- Loki time sharding and Tempo `ingestion_time_range_slack: 720h`: CI data arrives with past timestamps.
+- Port 8080 (the default of three of the tools) is not used. All ports are in `nix/settings.nix`.
+
+### D20. Service state is in `.devstate/` of each checkout
+
+- **Decision:** One state directory for each checkout, and fixed ports.
+- **Result:** Only one checkout can run the services at a time. Kandev worktrees are below `.devstate/kandev`.
+- **Alternative:** A per-user directory. Not selected: the requirement is a git-ignored directory in the project.
+
+### D21. The reference project gave ideas only
+
+- **Decision:** Nothing from `vipulgupta2048/github-actions-observability` is copied or adapted.
+- **Reason:** Its license text is not a standard license (GitHub reports no SPDX identifier), and
+  its dashboards have defects. The idea "derive a counter and a histogram from spans" is general practice.
+
+### D22. Kandev run-time network behavior is documented, not patched
+
+- **Decision:** The Kandev binary is unchanged. `README-devenv.md` states that Kandev checks for a new release
+  (no install), and that some agent definitions use `npx -y`.
+- **Reason:** No configuration switch was found, and a change to the binary is outside the scope.
